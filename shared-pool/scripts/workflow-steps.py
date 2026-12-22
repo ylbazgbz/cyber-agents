@@ -16,4 +16,4 @@ def run_step(prompt, session_id=None):
 
 
 if __name__ == "__main__":
-    print(run_step("执行当前 Workflow 单元；完成后停止，由 Gate 进行验收。"))
+    print(run_step("Execute the current Workflow unit; stop when it is done — the Gate then verifies it."))

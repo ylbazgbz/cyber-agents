@@ -1,20 +1,20 @@
-# 学习台账（Research Ledger）
+# Research Ledger
 
-记录 Meta-Agent 发现、研究和验证过的知识缺口与结论。
+Records the knowledge gaps and conclusions the Meta-Agent has discovered, researched, and validated.
 
-## 条目格式
+## Entry Format
 
 ```markdown
-## RQ-XXX: <一句话缺口>
+## RQ-XXX: <one-line gap>
 
-- 状态: learned | assumed | local
-- 来源: <触发任务/步骤或用户原话>
-- 学到: <核心结论>
-- 证据: <knowledge/raw/ 文件路径>
-- 落点: <wiki 页路径或本地命中页>
-- 日期: <YYYY-MM-DD>
+- Status: learned | assumed | local
+- Source: <triggering task / step, or the user's own words>
+- Learned: <core conclusion>
+- Evidence: <knowledge/raw/ file path>
+- Landing: <wiki page path or the local page that answered it>
+- Date: <YYYY-MM-DD>
 ```
 
 ---
 
-<!-- 新条目按格式追加 -->
+<!-- Append new entries in this format -->

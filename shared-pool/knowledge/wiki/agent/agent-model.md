@@ -1,15 +1,15 @@
 # Agent Model
 
-Agent 由 Identity、Skill、Knowledge、Workflow、Memory、Experience 和 Evaluation 组成。
+An Agent is made up of Identity, Skill, Knowledge, Workflow, Memory, Experience and Evaluation.
 
 ```text
-Identity  → 我是谁
-Knowledge → 我知道什么
-Skill     → 我会什么
-Workflow  → 我怎么做
-Memory    → 当前长期状态
-Experience→ 我经历过什么
-Evaluation→ 结果是否成立
+Identity  → who I am
+Knowledge → what I know
+Skill     → what I can do
+Workflow  → how I do it
+Memory    → my current long-lived state
+Experience→ what I have been through
+Evaluation→ whether the result holds up
 ```
 
-原则：稳定 Agent 状态必须可落盘、可验证、可回溯；Revision 是稳定状态的版本边界。
+Principle: a stable Agent state must be persistable to disk, verifiable, and traceable; a Revision is the version boundary of stable state.

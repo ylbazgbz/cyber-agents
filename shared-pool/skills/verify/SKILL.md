@@ -2,12 +2,12 @@
 name: verify
 version: 2.1.0
 category: meta
-description: 用独立、可回溯的真实证据验证结果，区分 Pass、Fail 与 Inconclusive；不接受 Agent 自报成功。
+description: Verify the result with independent, traceable real evidence, distinguishing Pass, Fail, and Inconclusive; never accept an Agent's self-reported success.
 ---
 
 # Verify
 
-Verify 判断结果是否成立，不判断“我是否完成了修改”。
+Verify judges whether the result holds, not whether "I finished making the change".
 
 ```text
 Expected / Success Criteria
@@ -23,48 +23,48 @@ Compare
 PASS / FAIL / INCONCLUSIVE
 ```
 
-## 证据优先级
+## Evidence Priority
 
-优先使用可机械判断的证据：测试、构建、脚本、命令输出、文件结构、Git diff、指标和真实产物。主观质量必须有明确评价标准、方法和来源。
+Prefer evidence that can be judged mechanically: tests, builds, scripts, command output, file structure, git diff, metrics, and real artifacts. Subjective quality needs an explicit evaluation standard, method, and source.
 
-## 规则
+## Rules
 
-1. 不接受 Agent 的自我声明作为唯一证据。
-2. 验证必须针对 Success Criteria，而不是只检查文件“存在”或修改“完成”。
-3. 能比较 Before / After 时必须比较；无法比较时明确记录“未比较”，不得假装提升。
-4. Evolution 验证优先重放触发进化的原始场景，不强制 Benchmark / Baseline。
-5. 验证者不得用“我刚才执行的修改”替代独立验证。
-6. `inconclusive` 表示证据不足，不能升级为 `pass`。
-7. 每个结论必须记录 evidence、method 和 result，保证可回溯。
-8. 发现回归时必须明确指出回归项，不得用总体成功掩盖关键失败。
+1. Do not accept the Agent's own statement as the sole evidence.
+2. Verification must target the Success Criteria, not merely check that a file "exists" or that the change is "done".
+3. When Before / After can be compared, compare them; when it cannot, record "not compared" explicitly and do not pretend there was an improvement.
+4. For Evolution verification, prefer replaying the original scenario that triggered the evolution; Benchmark / Baseline is not mandatory.
+5. The verifier must not substitute "the change I just made" for independent verification.
+6. `inconclusive` means the evidence is insufficient and must not be promoted to `pass`.
+7. Every conclusion must record evidence, method, and result so it can be traced.
+8. When a regression is found, name the regression explicitly; never let overall success hide a critical failure.
 
-## Evolution 验证模式
+## Evolution Verification Mode
 
-当验证对象是 Agent 资产修改（`agent.md` / `skills` / `knowledge` / `workflows`）时，至少覆盖：
+When the object of verification is a change to Agent assets (`agent.md` / `skills` / `knowledge` / `workflows`), cover at least:
 
 ```text
-结构：
-  YAML / frontmatter 可解析
-  workflow.yaml 通过 Workflow 校验
-  路径与引用合法
+Structure:
+  YAML / frontmatter parses
+  workflow.yaml passes Workflow validation
+  paths and references are valid
 
-一致性：
-  agent.md 与新增 / 删除资产同步
-  资产之间引用存在
-  没有误改白名单之外的文件
+Consistency:
+  agent.md is in sync with assets added / deleted
+  references between assets exist
+  no files outside the whitelist were touched
 
-行为：
-  重放触发本次进化的原始任务或场景
-  修改后的 Workflow 冒烟运行
-  新增 Skill 用最小示例执行
+Behavior:
+  replay the original task or scenario that triggered this evolution
+  smoke-run the modified Workflow
+  run the new Skill on a minimal example
 ```
 
-行为无法复测时，必须输出：
+When behavior cannot be re-tested, you must output:
 
 ```text
 behavior: inconclusive
-reason: 本次无法重放原始场景
-required_follow_up: 用户后续确认
+reason: the original scenario cannot be replayed this time
+required_follow_up: user confirmation later
 ```
 
 ## Output

@@ -1,44 +1,44 @@
-# 共享池（shared-pool）
+# Shared Pool (shared-pool)
 
-全平台共用的一份能力资产：`skills/`、`knowledge/`、`workflows/`、`scripts/`，以及**平台基因** `gene.md`。
+One set of capability assets shared by the whole platform: `skills/`, `knowledge/`, `workflows/`, `scripts/`, plus the **platform gene** `gene.md`.
 
-身份（`agent.md`）与记忆（`memory/`）**不在这里**——它们永远是每个 Agent 自己的。
-基因反过来：核心 `gene.md` 就在池根，全平台唯一一份（每轮注入，见 `common/engine/session/injection.ts`），
-每个 Agent 只留自己的领域落地层 `gene.local.md`。
+Identity (`agent.md`) and memory (`memory/`) are **not here** — they always belong to each Agent itself.
+The gene runs the other way: the core `gene.md` sits at the pool root, one copy for the whole platform (injected every turn, see `common/engine/session/injection.ts`),
+and each Agent keeps only its own domain layer `gene.local.md`.
 
-## 它怎么流动
+## How it flows
 
-1. 它就是这份目录：跟平台代码一起提交、一起评审、一起发布；
-2. 打包时随发行包带上（`common/scripts/release.mjs` 的 `COPY`）；
-3. 安装时（数据根还没有池）整份拷到 `<数据根>/shared-pool/`；已经有的机器**不动**；
-4. 之后平台升级带来新版池，由**元智能体**判断要不要升：`agents.js pool upgrade`（先 `--dry-run` 看差异）；
-5. 引用型 Agent 解析能力时**本地同名优先、其余落这里**。
+1. It is this directory: committed, reviewed and released together with the platform code;
+2. It ships inside the release bundle (`COPY` in `common/scripts/release.mjs`);
+3. At install time (when the data root has no pool yet) the whole thing is copied to `<data root>/shared-pool/`; machines that already have one are **left untouched**;
+4. Later, a platform upgrade brings a newer pool, and the **Meta-Agent** decides whether to upgrade: `agents.js pool upgrade` (take `--dry-run` first to see the diff);
+5. When a referencing Agent resolves a capability, **a local copy of the same name wins, everything else falls back to here**.
 
-升级按 `shared-pool.yaml` 的 `version` 判断：本机是 v32，安装包里更高就显示「可升级」并由元智能体执行
-`pool upgrade`；真正的合并按文件三方比较：本机没改过的用新版覆盖，改过的留着不动、列进报告等元智能体
-merge（旧池整份备份在 `<数据根>/runtime/pool-backups/`）。
+Upgrades are judged on the `version` in `shared-pool.yaml`: this machine is on v32; a higher one in the install bundle shows "upgradable" and the Meta-Agent runs
+`pool upgrade`. The actual merge is a per-file three-way comparison: files this machine never changed get overwritten with the new version, changed ones are
+left as they are and listed in the report for the Meta-Agent to merge (the whole old pool is backed up at `<data root>/runtime/pool-backups/`).
 
-运行时不扫描、不发布、不迁移：没有第二份真源，改一条共享能力就是改这里的文件并提交。
+At runtime there is no scanning, no publishing, no migration: there is no second source of truth, so changing one shared capability means changing the file here and committing it.
 
-## 每个 Agent 怎么用它
+## How each Agent uses it
 
-- 直接用：什么都不用做，本地没有的自动落到这里；
-- 要改某一条：把它复制到自己的 `skills/<name>/` 再改（本地同名即覆盖），从此那条由它自己负责；
-- 想跟上池里的新版：删掉自己那份本地副本（`agents.js pool follow <agent> <name>`）。
+- Use directly: nothing to do; anything missing locally falls back to here automatically;
+- To change one entry: copy it into its own `skills/<name>/` and edit there (a local copy of the same name overrides), and from then on that entry is its own responsibility;
+- To catch up with a newer version in the pool: delete its own local copy (`agents.js pool follow <agent> <name>`).
 
-## 往里加东西有什么规矩
+## Rules for adding things
 
-- 平台基因 `gene.md` 在池根，**每轮注入到所有 Agent**：改一个字全平台立刻读到，改它要人批准，并跑 `npm test`（`gene.test.ts` 守住预算与条款完整性）。
-- 加了就跑得通的、任何 Agent 都用得上的才加：平台通用机制（自进化、检索、写资产的方法、平台通用操作）。
-- 某个 Agent 的领域资产（厂商适配、某个产品的方法论）不要加：它会进每个 Agent 的注入清单，而多数 Agent 永远用不到。
-- 改完把 `shared-pool.yaml` 的 `version` +1，否则已装的机器不会升级（忘了也不会漏出去：三个打包
-  入口会在打包前自动 +1，见下面一条）。
-- **`version` 的判据是「内容有没有变」，不是「有没有加东西」**：改一个字、删一个技能、改一行 `gene.md`
-  都算变，都要 +1；只有真的没动任何文件才不用动它。漏了的后果是静默的——那台机器徽标不亮、没人
-  执行 merge、新内容永远到不了，也不报错（2026-11-20 核：最近 28 次动池的提交里有 8 次漏，全是
-  「改」和「删」）。
-- 现在忘了也不会漏出去：三个打包入口（`common/scripts/release.mjs`、`package.mjs`、
-  `common/desktop/lite/build.mjs`）打包前都会跑 `ensurePoolVersionBumped()`——池内容变了而版本号没变，
-  就**自动把 `version` +1**，并把「改了哪几处」讲给打包的人看，打包照常继续。
-  不必手算号；但如果在 HEAD 同步之后才改：版本号这一行得跟着提交（`git archive HEAD` 只取已提交内容）。
-- 改完在 PR 里说明会影响谁——它是所有引用型 Agent 的执行底座，坏一次全体受影响。
+- The platform gene `gene.md` sits at the pool root and is **injected into every Agent every turn**: change one character and the whole platform reads it at once; changing it needs human approval, plus a run of `npm test` (`gene.test.ts` guards the budget and the completeness of every clause).
+- Add only what works the moment it is added and is useful to any Agent: platform-wide mechanisms (self-evolution, retrieval, how to write assets, platform-wide operations).
+- Do not add one Agent's domain assets (vendor adapters, one product's methodology): they would enter every Agent's injection list, while most Agents never need them.
+- After the change, bump `version` in `shared-pool.yaml` by 1, or already-installed machines will not upgrade (forgetting that also will not leak out: three packaging
+  entry points bump it automatically before packing, see the bullet below).
+- **The criterion for `version` is "did the content change", not "was anything added"**: fixing one character, deleting one skill, changing one line of `gene.md`
+  all count as a change and all need +1; only when truly no file moved can you leave it alone. Forgetting is silent — that machine's badge stays dark, nobody
+  runs the merge, the new content never arrives, and no error is raised (checked 2026-11-20: of the last 28 commits that touched the pool, 8 forgot it, all of them
+  "edits" and "deletions").
+- Forgetting it will not leak out today: the three packaging entry points (`common/scripts/release.mjs`, `package.mjs`,
+  `common/desktop/lite/build.mjs`) all run `ensurePoolVersionBumped()` before packing — if the pool content changed while the version number did not,
+  it **bumps `version` by 1 automatically** and tells whoever packs which places changed, then packing continues as usual.
+  You do not need to work the number out by hand; but if you edit after syncing to HEAD: the version line has to be committed along with it (`git archive HEAD` only takes committed content).
+- When done, say in the PR who this affects — it is the execution base of every referencing Agent, and one break hits everybody.

@@ -1,6 +1,6 @@
 # Evolution Model
 
-Evolution 的目标不是“修改 Agent”，而是让 Agent 在证据支持下获得可验证的改进。
+The goal of Evolution is not "modifying the Agent" but giving the Agent verifiable improvement backed by evidence.
 
 ```text
 Goal
@@ -24,4 +24,4 @@ Re-plan
 Commit
 ```
 
-原则：Runtime success 只是执行成功；不能代替验证。只有达到成功标准并有真实 evidence 才能完成 Evolution。失败必须保留 Experience，并优先基于根因重新规划。
+Principle: Runtime success is only execution success; it cannot stand in for verification. Evolution completes only when the success criteria are met and there is real evidence. A failure must keep its Experience, and re-planning should start from the root cause.

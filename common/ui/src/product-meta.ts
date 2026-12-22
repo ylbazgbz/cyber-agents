@@ -53,18 +53,9 @@ export function productDisplayName(skin: Skin, locale: Locale = currentLocale())
 export const PRODUCT_NAME_TEXTUAL = "Cyber Agents";
 
 /**
- * 主体（与服务条款/隐私政策里写的一致）。
- *
- * **这是全仓唯一一处「英文界面里也是中文」的文案**：它是工商注册名，翻译过去就成了另一家公司。
- * 英文页面上照写中文全称，必要时后面跟一个拼音括注（那属于文案决定，不在这里改写死）。
- * 所以 `product-meta.ts` 不会降到 0 处，锁里给它留 1（见 `i18n.lock.json`）。
+ * 项目主体名（与服务条款/隐私政策里写的一致）：个人开源项目不挂公司，统一写项目贡献者。
  */
-export const COMPANY_NAME = "西安文鳐知行科技有限公司";
-/** 统一社会信用代码：法务页脚、关于页要用它把主体说到唯一。 */
-export const COMPANY_CREDIT_CODE = "91610131MAKCMQYJ7C";
-/** `主体（信用代码）`——**只给首启条款门页脚用**：合规说法要落到唯一主体，用户还在门外时得看得见。
- * 关于页只显示 {@link COMPANY_NAME}，不摆信用代码（那是对外披露，不是产品内的必要信息）。 */
-export const COMPANY_FULL = `${COMPANY_NAME}（${COMPANY_CREDIT_CODE}）`;
+export const COMPANY_NAME = "Cyber Agents contributors";
 /** 支持与法务联系邮箱（同网站）。 */
 export const SUPPORT_EMAIL = "988152321@qq.com";
 /** 版权起始年；展示时用 `© {年}`。 */

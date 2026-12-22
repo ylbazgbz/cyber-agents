@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""用 QQ 邮箱 SMTP 发信。凭证读 .secrets/mail.json（host/port/user/password/to）。
+"""Send mail over QQ Mail's SMTP. Credentials are read from .secrets/mail.json (host/port/user/password/to).
 
-用法: python3 send_mail.py --subject "标题" --body-file /tmp/x.md [--to a@b.com]
-      python3 send_mail.py --subject "标题" --body "正文"
+Usage: python3 send_mail.py --subject "Subject" --body-file /tmp/x.md [--to a@b.com]
+       python3 send_mail.py --subject "Subject" --body "body text"
 """
 import argparse
 import json
@@ -24,20 +24,20 @@ def main():
     a = ap.parse_args()
 
     if not CFG.is_file():
-        sys.exit(f'ERROR: 缺少凭证文件 {CFG}（需 host/port/user/password/to）')
+        sys.exit(f'ERROR: missing credentials file {CFG} (needs host/port/user/password/to)')
     cfg = json.loads(CFG.read_text(encoding='utf-8'))
     for k in ('host', 'user', 'password'):
         if not cfg.get(k):
-            sys.exit(f'ERROR: 凭证缺少字段 {k}（{CFG}）')
+            sys.exit(f'ERROR: credentials missing field {k} ({CFG})')
 
     body = a.body
     if a.body_file:
         body = Path(a.body_file).read_text(encoding='utf-8')
     if not body:
-        sys.exit('ERROR: 需要 --body 或 --body-file')
+        sys.exit('ERROR: --body or --body-file is required')
     to = a.to or cfg.get('to')
     if not to:
-        sys.exit('ERROR: 没有收件人（--to 或 mail.json 的 to）')
+        sys.exit('ERROR: no recipient (--to or the to field in mail.json)')
 
     msg = EmailMessage()
     msg['Subject'] = a.subject
@@ -52,8 +52,8 @@ def main():
             s.login(cfg['user'], cfg['password'])
             s.send_message(msg)
     except Exception as e:
-        sys.exit(f'ERROR: 发送失败 {type(e).__name__}: {e}')
-    print(f'OK 已发送 -> {to}')
+        sys.exit(f'ERROR: send failed {type(e).__name__}: {e}')
+    print(f'OK sent -> {to}')
 
 
 if __name__ == '__main__':

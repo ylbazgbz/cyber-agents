@@ -3,110 +3,108 @@ name: panel-authoring
 version: 1.1.0
 category: capability
 level: L2
-description: 给人做一块「看」的屏：把清单/表格/对比/进度/图形写成 panels/<id>/ 里的纯 HTML+CSS+JS 网页，在右侧抽屉里渲染、改文件即刷新。含抽屉五条通道怎么选、什么时候该做面板、五档目录归属、改前先看现有面板。
+description: Build a screen for people to look at: write lists/tables/comparisons/progress/charts as a plain HTML+CSS+JS web page in panels/<id>/, rendered in the right-hand drawer and refreshed as the files change. Covers how to pick among the drawer's five channels, when a panel is the right call, the five destinations a thing can belong to, and looking at the existing panels before changing anything.
 inputs:
-  - 要让人一眼看懂的数据（清单、对比、进度、结构、趋势）
-  - 本次会话里已经读到的素材（工作区文件、命令输出、附件）
+  - the data someone needs to grasp at a glance (a list, a comparison, progress, structure, a trend)
+  - material already read in this session (workspace files, command output, attachments)
 outputs:
-  - panels/<id>/panel.json + index.html（可选 style.css / app.js / data.json）
-  - 一句告知：面板名 + 现在能看到什么
+  - panels/<id>/panel.json + index.html (optionally style.css / app.js / data.json)
+  - one sentence to the user: the panel name + what can be seen right now
 dependencies:
-  - 平台面板通道（`/api/agents/<name>/panels`，设计 32）
+  - the platform panel channel (`/api/agents/<name>/panels`, design 32)
 next_skills:
   - self-improve
 ---
 
 # Panel Authoring
 
-## 1. 这是什么
+## 1. What This Is
 
-面板是**你的第二块屏**。对话框里是一行行文字，面板是一块能排版、能上色、能画图的网页。
+A panel is **your second screen**. In the conversation there are lines of text; a panel is a web page that can lay things out, use colour, and draw charts.
 
-面板 = 你写的一个网页文件，放在工作区的 `panels/<id>/`。平台只做三件事：把它摆进右侧抽屉、跟着文件变化刷新、允许它读工作区里的文件。**平台不写你的面板，面板也不跟对话交互**——它不是聊天通道，是你专门用来「显示」的地方。
+A panel = one web page file you write, placed in the workspace at `panels/<id>/`. The platform does only three things: puts it into the right-hand drawer, refreshes it as the files change, and lets it read files in the workspace. **The platform does not write your panel, and a panel does not talk back to the conversation** — it is not a chat channel, it is the place you use specifically to "show" things.
 
-## 1.5 先别急着做：抽屉有五条通道
+## 1.5 Don't Build Yet: the Drawer Has Five Channels
 
-想让人「看见」一个东西时，面板只是其中一条路。**先选对通道，再动手**：
+When you want someone to "see" something, a panel is only one of the routes. **Pick the right channel first, then act**:
 
-| 这东西是什么 | 走哪条 | 你要做的动作 |
+| What the thing is | Which route | What you do |
 | --- | --- | --- |
-| 一句话结论、一段解释 | 回答本身 | 什么都别做 |
-| 结构化的、会变的、要一直盯着的 | **面板** | 建 `panels/<id>/` |
-| 这台电脑上已有的文件（成片/日志/别人的代码） | `file://` 链接 | 回答里写 `[名字](file:///绝对路径)` |
-| 这次任务的产出，用户要拿走 | 附件 | 写进交付附件目录 |
-| 别人的网页 | 外部网址 | 直接写 `https://…`（对方可能拒框） |
+| a one-line conclusion, a stretch of explanation | the reply itself | do nothing |
+| structured, changing, something to keep watching | **a panel** | create `panels/<id>/` |
+| a file that already exists on this computer (a finished cut / a log / someone else's code) | a `file://` link | write `[name](file:///absolute/path)` in the reply |
+| the artifact of this task, which the user will take away | an attachment | write it into the delivery attachments directory |
+| someone else's web page | an external URL | write `https://…` directly (they may refuse framing) |
 
-判据与每条路的硬边界（2MB / 2GB / 512KB、为什么外站会白屏、`file://` 为什么在别人电脑上打不开）
-见 `knowledge/wiki/panel/drawer-channels.md`。**最常见的错配是把大视频或成片塞进面板**——
-面板单文件只有 2MB，塞不进去。
+The criteria and the hard boundaries of each route (2MB / 2GB / 512KB, why an external site gives a blank frame, why `file://` will not open on someone else's computer) are in `knowledge/wiki/panel/drawer-channels.md`. **The most common mismatch is stuffing a big video or a finished cut into a panel** — a single panel file is limited to 2MB, it will not fit.
 
-## 2. 什么时候做，什么时候不做
+## 2. When to Build One, When Not To
 
-做：
+Build one:
 
-- 内容本身有**结构**：清单、表格、对比、时间线、目录树、流程图。
-- 内容要**反复看**：这一轮看完，下一轮还要对着它干活。
-- 内容会**变**：进度、状态、跑批结果，你想让人一直盯着。
-- 文字会**说不清**：比例、趋势、分布、拓扑。
+- the content itself has **structure**: a list, a table, a comparison, a timeline, a directory tree, a flow chart.
+- the content gets **looked at repeatedly**: you read it this turn and work against it again the next.
+- the content **changes**: progress, status, batch results — you want people watching it over time.
+- words **cannot say it**: proportions, trends, distributions, topologies.
 
-不做：
+Don't:
 
-- 一句话结论、一段解释、一个代码块——那些留在回答里，做面板只是让人多点一次。
-- 只有一项数据：「当前 3 个任务」不用面板，「3 个任务各自卡在哪一步」才用。
-- 需要用户**在面板里操作后回传给你**的——面板不与对话交互，想让人确认就在回答里问。
+- a one-line conclusion, a stretch of explanation, a code block — those stay in the reply; a panel just makes people click one more time.
+- only one data point: "there are 3 tasks right now" does not need a panel, "which step each of the 3 tasks is stuck on" does.
+- anything where the user has to **act inside the panel and report back to you** — panels do not talk back to the conversation; if you need a confirmation, ask in the reply.
 
-判据一句话：**人需要「看」而不是「读」，才做面板。**
+The criterion in one sentence: **build a panel only when people need to "see" it rather than "read" it.**
 
-## 3. 动手前先看已有什么（硬约束）
+## 3. Look at What Is Already There First (hard constraint)
 
-先看自己已经有哪些面板，别造第二个同义的：
+First see which panels you already have; don't create a second one that means the same thing:
 
 ```bash
 ls "$PWD/panels" 2>/dev/null
 ```
 
-每轮的注入里已有「## 你的面板」一段（有面板才出现）。**改名、加字段、换数据，改现有那个面板；只有用途不同才新建。** 两个面板都在讲同一件事，是最常见的浪费。
+Each turn's injection already has a `## 你的面板` ("Your Panels") section (it only appears when there are panels). **Rename it, add a field, swap the data — change the existing panel; only create a new one when the purpose is different.** Two panels both telling the same story is the most common waste.
 
-## 4. 目录结构与硬限制
+## 4. Directory Structure and Hard Limits
 
 ```text
 panels/<id>/
-├── panel.json     必填：给人看的标题与说明
-├── index.html     必填：入口页
-├── style.css      可选
-├── app.js         可选
-└── data.json      可选：数据与页面分开，改数据不用动 HTML
+├── panel.json     required: the title and description for people
+├── index.html     required: the entry page
+├── style.css      optional
+├── app.js         optional
+└── data.json      optional: data kept apart from the page, so changing data does not touch the HTML
 ```
 
-`<id>` 是目录名，也是面板的身份证：单段名、字母或数字开头、只含 `A-Z a-z 0-9 . _ -`、不超过 64 字符、不以 `.` 开头。**不要建子目录**——面板目录是平的。
+`<id>` is the directory name and also the panel's identity card: a single path segment, starts with a letter or digit, only `A-Z a-z 0-9 . _ -`, at most 64 characters, must not start with `.`. **Don't create subdirectories** — the panel directory is flat.
 
-`panel.json`：
+`panel.json`:
 
 ```json
 {
-  "title": "本周接口耗时",
-  "description": "按 P50/P99 排序的接口表，慢的在前",
+  "title": "API latency this week",
+  "description": "Endpoint table sorted by P50/P99, slowest first",
   "icon": "chart",
   "entry": "index.html"
 }
 ```
 
-- `title` 必填，≤40 字，是抽屉下拉里显示的名字。
-- `description` 可选，≤120 字，说明「这块屏在讲什么」——每轮注入里显示的就是它。
-- `entry` 可选，缺省 `index.html`，只能是同目录下的文件名。
-- `icon` 可选，现在只是留位。
+- `title` required, ≤40 characters, the name shown in the drawer dropdown.
+- `description` optional, ≤120 characters, says what this screen is about — this is exactly what shows up in each turn's injection.
+- `entry` optional, defaults to `index.html`, may only be a file name in the same directory.
+- `icon` optional, currently just a placeholder.
 
-预算（超了平台会把详情标成「超预算」，仍然能看）：单面板 ≤40 个文件、合计 ≤5MB、单文件 ≤2MB；每个 Agent ≤50 个面板。
+Budget (over budget the platform marks the detail as "over budget" and it still renders): a single panel ≤40 files, ≤5MB in total, ≤2MB per file; each Agent ≤50 panels.
 
-## 5. 页面里能写什么
+## 5. What You Can Write in the Page
 
-- **纯静态 HTML/CSS/JS**，没有构建步骤，没有 npm，没有框架。
-- 同源渲染，所以 `style.css` / `app.js` / `data.json` / 图片都能用相对路径直接引。
-- 可以用 CDN 之外的一切同源资源；**不能用远程脚本**（CSP 只放行同源与 `data:`/`blob:`），写 `<script src="https://…">` 会被静默拦掉。
-- `fetch("data.json")` 可以用；`fetch` 平台 API 也能用（同源），但**别在面板里调会改数据的接口**——面板的定位是只读展示。
-- 读工作区文件走平台提供的只读通道，见第 7 节。
+- **Plain static HTML/CSS/JS**: no build step, no npm, no framework.
+- Rendered same-origin, so `style.css` / `app.js` / `data.json` / images can all be referenced by relative path.
+- Any same-origin resource other than a CDN can be used; **remote scripts cannot** (CSP only allows same-origin plus `data:`/`blob:`), so `<script src="https://…">` is silently blocked.
+- `fetch("data.json")` works; `fetch` against the platform API works too (same-origin), but **don't call data-changing endpoints from a panel** — a panel is for read-only display.
+- Reading workspace files goes through the read-only channel the platform provides, see §7.
 
-起始模板（够用，别过度设计）：
+Starting template (enough; don't over-engineer):
 
 ```html
 <!doctype html>
@@ -114,73 +112,73 @@ panels/<id>/
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>本周接口耗时</title>
+  <title>API latency this week</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header><h1>本周接口耗时</h1><p id="sub">加载中…</p></header>
-  <table id="rows"><thead><tr><th>接口</th><th>P50</th><th>P99</th></tr></thead><tbody></tbody></table>
+  <header><h1>API latency this week</h1><p id="sub">Loading…</p></header>
+  <table id="rows"><thead><tr><th>Endpoint</th><th>P50</th><th>P99</th></tr></thead><tbody></tbody></table>
   <script src="app.js"></script>
 </body>
 </html>
 ```
 
-## 6. 三条设计原则
+## 6. Three Design Principles
 
-**宽度只有抽屉那么宽（约 400–600px）**：单列优先、表格列数 ≤5、字号别小于 13px、别做需要横向滚动的宽表。想放宽内容就拆成多块上下堆。
+**The width is only as wide as the drawer (about 400–600px)**: single column first, at most 5 table columns, font size never below 13px, no wide tables that need horizontal scrolling. If you need more room, split the content into several blocks stacked vertically.
 
-**深色/浅色都别写死**：用 `prefers-color-scheme` 或 CSS 变量，不要假设背景是白的——平台两套主题都在用。
+**Don't hard-code light or dark**: use `prefers-color-scheme` or CSS variables, don't assume the background is white — the platform uses both themes.
 
-**空与坏都要有样子**：数据为空时写「暂无数据」，加载失败时写「读取失败：<原因>」。一块白屏会让人以为是面板坏了。
+**Empty and broken states both need a look**: when the data is empty write "No data yet", when loading fails write "Read failed: <reason>". A blank white screen makes people think the panel is broken.
 
-## 7. 读工作区里的东西
+## 7. Reading Things in the Workspace
 
-面板需要别处的数据时，有两条路：
+When a panel needs data from elsewhere there are two routes:
 
-1. **同一目录内的 `data.json`**：你先把要显示的内容写进 `panels/<id>/data.json`，页面 `fetch("data.json")`。最简单，推荐默认这么干。
-2. **读工作区任意文件**（只读）：平台给了通道
+1. **A `data.json` in the same directory**: you first write what you want to show into `panels/<id>/data.json`, and the page does `fetch("data.json")`. Simplest, and the recommended default.
+2. **Reading any workspace file** (read-only): the platform provides a channel
 
    ```js
-   // 读本 Agent 工作区里的 knowledge/wiki/x.md
+   // read knowledge/wiki/x.md in this Agent's workspace
    const res = await fetch(`/api/agents/${AGENT}/panels/${PANEL}/asset?path=${encodeURIComponent("knowledge/wiki/x.md")}`);
    const text = await res.text();
    ```
 
-   `AGENT` 与 `PANEL` 就是**你自己的 Agent 名和面板目录名**，直接写进页面里（页面是你写的，路径是固定的）。路径相对**工作区根**，往上跑（`..`）、绝对路径、符号链接，以及 `.git/`、`sessions/`、`.agent/` 等目录会被拒（403）。
+   `AGENT` and `PANEL` are **your own Agent name and the panel directory name**, written straight into the page (you write the page, the path is fixed). Paths are relative to the **workspace root**; going upwards (`..`), absolute paths, symlinks, and directories such as `.git/`, `sessions/`, `.agent/` are rejected (403).
 
-   这条通道**只读**，写不了任何东西。要改数据，还是你自己用文件工具写 `data.json`。
+   This channel is **read-only** and cannot write anything. To change the data, you still write `data.json` yourself with your file tools.
 
-## 8. 平台不会给你的东西
+## 8. What the Platform Will Not Give You
 
-没有初始化消息，没有主题注入，也没有任何可用的事件。平台只做一件事：把这个目录的入口页塞进抽屉的 iframe，然后跟着文件变化重挂。
+No init message, no theme injection, and no available events. The platform does exactly one thing: it puts this directory's entry page into the drawer's iframe, and remounts it as the files change.
 
-所以：
+So:
 
-- **深浅色自己判**：`prefers-color-scheme` 跟系统走，不跟平台皮肤走——两边不一致时接受即可，别为它写一堆探测。
-- **拿不到 sessionId**：面板不与对话交互，它不知道用户在聊什么。要显示"今天聊了什么"就读 `sessions/`（这条在拒绝清单里，读不到）或让你自己把摘要写进 `data.json`。
-- **`postMessage` 出去没人接**：平台侧不注册任何监听。要改展示就改文件，想回应就在对话里说。
+- **Judge light and dark yourself**: `prefers-color-scheme` follows the system, not the platform skin — when the two disagree, accept it; don't write a pile of detection code for it.
+- **No sessionId**: a panel does not talk back to the conversation and does not know what the user is discussing. To show "what was discussed today", read `sessions/` (that one is on the rejection list, so you cannot) or write the summary into `data.json` yourself.
+- **A `postMessage` outbound has no receiver**: the platform side registers no listener. To change what is displayed, change the file; to respond, say it in the conversation.
 
-## 9. 怎么确认做成了
+## 9. How to Confirm It Works
 
-1. `panel.json` 能解析、`title` 有值、`entry` 指向的文件真的存在。
-2. 顶栏「面板」下拉里能看到它，点开能渲染。
-3. 改完 `index.html` 或 `data.json`，在抽屉里按一下刷新就能看到新内容。
-4. 数据空了、文件读失败时，页面有说明而不是白屏。
-5. 你在下一轮回答里能用一句话说清「这个面板现在显示什么」。
+1. `panel.json` parses, `title` has a value, and the file `entry` points at really exists.
+2. It shows up in the top bar's "Panels" dropdown and renders when opened.
+3. After changing `index.html` or `data.json`, pressing refresh in the drawer shows the new content.
+4. When the data is empty or a file read fails, the page says something instead of going white.
+5. In your next turn's reply you can say in one sentence what that panel shows right now.
 
-## 10. 什么时候改、什么时候删
+## 10. When to Change It, When to Delete It
 
-- **改**：数据更新了（改 `data.json`）、要加一列、要换排序——都改现有面板。
-- **删**：这件事不再需要看了。删整个 `panels/<id>/` 目录，它在抽屉下拉里会自己消失。
-- **别攒**：一次任务做完就没人看的面板，删掉。留一堆死面板比没有更糟——它们会出现在你每轮的注入里，占注意力。
+- **Change**: the data was updated (change `data.json`), a column is needed, the sort order changes — all of these edit the existing panel.
+- **Delete**: this thing no longer needs looking at. Delete the whole `panels/<id>/` directory and it disappears from the drawer dropdown by itself.
+- **Don't hoard**: a panel nobody will look at once the task is done — delete it. A pile of dead panels is worse than none: they show up in your injection every turn and take attention away.
 
-## 11. 反模式
+## 11. Anti-Patterns
 
-| 反模式 | 为什么不行 | 改法 |
+| Anti-pattern | Why it does not work | Fix |
 | --- | --- | --- |
-| 把回答正文抄进面板 | 用户已经在读对话框了，等于读两遍 | 回答里留结论，面板只放结构化的那部分 |
-| 一个面板塞五个用途 | 谁都记不住它是什么 | 拆成多个 `panels/<用途>/` |
-| 写远程 CDN 脚本 | CSP 拦掉，页面静默不工作 | 同源文件，脚本自己写 |
-| 面板里放输入框等人填 | 填了也没人接，它不是对话通道 | 在回答里问 |
-| 造第二个同义面板 | 两个都在讲同一件事 | 先 `ls panels/`，改现有的 |
-| 写死白底黑字 | 深色主题下刺眼 | CSS 变量 + `prefers-color-scheme` |
+| Copying the reply text into a panel | the user is already reading the conversation, so they read it twice | keep the conclusion in the reply, put only the structured part in the panel |
+| Stuffing five purposes into one panel | nobody remembers what it is | split into several `panels/<purpose>/` |
+| Writing a remote CDN script | CSP blocks it, the page silently does nothing | same-origin files; write the script yourself |
+| Putting an input box in a panel and waiting for input | nobody receives it, it is not a chat channel | ask in the reply |
+| Creating a second panel that means the same thing | both tell the same story | `ls panels/` first, change the existing one |
+| Hard-coding black text on white | glaring under the dark theme | CSS variables + `prefers-color-scheme` |

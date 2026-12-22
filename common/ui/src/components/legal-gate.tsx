@@ -4,7 +4,7 @@ import { api } from "../api";
 import { desktop, requestLauncherQuit } from "../desktop";
 import { ACCEPTANCE_DOCS, LEGAL_DOCS, defaultLegalLang, legalText, type LegalDocId, type LegalLang } from "../legal";
 import { cacheAcceptance, outdatedDocs, readAcceptance, writeAcceptance, type AcceptanceStore } from "../legal/acceptance";
-import { COMPANY_FULL, COPYRIGHT_YEAR, SUPPORT_EMAIL, productName, productPitch } from "../product-meta";
+import { COMPANY_NAME, COPYRIGHT_YEAR, SUPPORT_EMAIL, productName, productPitch } from "../product-meta";
 import { useLocale } from "../i18n/locale";
 import { Markdown } from "./Markdown";
 import "../product-pages.css";
@@ -159,7 +159,7 @@ export function LegalGate({ pending, onAccept, launcher = false }: { pending: Le
             <button className="primary" type="button" onClick={onAccept}><Check size={15} /> {t("legalGate.accept")}</button>
           </div>
         </div>
-        <p className="legal-gate-note">{COMPANY_FULL} · © {COPYRIGHT_YEAR}</p>
+        <p className="legal-gate-note">{COMPANY_NAME} · © {COPYRIGHT_YEAR}</p>
       </div>
     </div>
   );

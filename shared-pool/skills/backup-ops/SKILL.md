@@ -2,118 +2,118 @@
 name: backup-ops
 version: 1.0.0
 category: ops
-description: 备份 / 换机迁移 / 装砸了回滚一个 Agent —— 用平台自带的 agents.js export|import 打成一个 .zip 或装回来。当用户说「备份这个 agent」「换电脑怎么搬」「升级后坏了怎么退回去」「导出一个 agent 给同事」「把历史对话一起带走」时用本技能。
+description: Back up / migrate to a new machine / roll back an Agent whose install went wrong — use the platform's built-in agents.js export|import to pack an Agent into a single .zip or install it back. Use this Skill when the user says "back up this agent", "how do I move it to a new computer", "how do I roll back after an upgrade broke it", "export an agent for a colleague", or "bring the conversation history along".
 inputs:
-  - 动作：备份 / 迁移 / 回滚 / 只带会话
-  - 目标 Agent 名（缺省 = 你自己）
+  - Action: backup / migrate / roll back / sessions only
+  - Target Agent name (default = yourself)
 outputs:
-  - 一个 .zip（资产快照 + 可选会话/附件/记忆）或导入后的工作区
+  - A .zip (asset snapshot + optional sessions / attachments / memory), or the workspace after an import
 dependencies:
-  - 平台 payload 的 $ROOT（内附 agents.js CLI）
-  - git（导出与导入都靠 git bundle）
+  - The platform payload's $ROOT (ships the agents.js CLI)
+  - git (both export and import rely on git bundle)
 next_skills:
   - self-upgrade
 ---
 
-# Skill: 备份 / 迁移 / 回滚（backup-ops）
+# Skill: Backup / Migrate / Roll Back (backup-ops)
 
-## 1. 是什么 / 不是什么
+## 1. What It Is / Is Not
 
-- **是**：把一个 Agent 压成一个 `.zip`（`export`），或把它装回 `agents/`（`import`）。三个用途共用同一套命令：**备份、换机迁移、装砸了回退**。
-- **不是** `create-agent` / fork：那两个建**新** Agent。本技能搬**已有的**它。
-- **不是** `self-upgrade`：那个把资产对齐模板。回退用的是这里的包（或 git），不是把模板再推一遍。
-- **不是备份平台**：平台级密码（`<agentsRoot>/.platform/passwords.json`）、模型连接密钥、定时任务都不在包里。
+- **Is**: pack an Agent into a single `.zip` (`export`), or install it back under `agents/` (`import`). Three use cases share the same command set: **backup, migration to a new machine, rollback after a botched install**.
+- **Is not** `create-agent` / fork: those create a **new** Agent. This Skill moves an **existing** one.
+- **Is not** `self-upgrade`: that one aligns assets with the template. Rollback uses the package from here (or git), not a re-push of the template.
+- **Is not** a platform backup: platform-level passwords (`<agentsRoot>/.platform/passwords.json`), model connection keys, and scheduled jobs are not in the package.
 
-## 2. 两条命令
+## 2. The Two Commands
 
-`agentsRoot` 不用猜：**你的 cwd 就是 `<agentsRoot>/<你的名字>`**，`cd ..` 就是 agents 目录。
+You don't have to guess `agentsRoot`: **your cwd is `<agentsRoot>/<your-name>`**, so `cd ..` is the agents directory.
 
 ```bash
 CLI="$ROOT/dist/common/server/cli/agents.js"
-node "$CLI" export <name> --out <工作区外的路径>/<name>-$(date +%Y%m%d).zip
+node "$CLI" export <name> --out <path-outside-the-workspace>/<name>-$(date +%Y%m%d).zip
 node "$CLI" import <file.zip> [--name <new>] [--on-conflict abort|replace|rename] [--no-state]
 ```
 
-`export` 的 `--out` 缺省是 **cwd**（也就是你的工作区里）——一律显式给工作区外的路径：包留在工作区既占地方，又容易被误当资产。
+`export`'s `--out` defaults to **cwd** (that is, inside your workspace) — always pass an explicit path outside the workspace: a package kept inside the workspace wastes space and is easily mistaken for an asset.
 
-## 3. 包里有什么（决定你勾哪些开关）
+## 3. What Is in the Package (which decides the switches you flip)
 
-| 内容 | 在包里 | 开关 |
+| Content | In the package | Switch |
 |---|---|---|
-| 资产（`agent.md` / `skills/` / `knowledge/` / `workflows/` / `scripts/` … 已跟踪的全算；未跟踪但落在 9 个资产目录里的也算） | `repo.bundle`，**1 个提交、不含 git 历史** | 必选；`--no-assets` 只做数据备份（这种包**导入不回来**） |
-| 会话正文（`sessions/<id>.json`、`<id>.<exec>.ndjson`） | zip 内 `sessions/` | 默认带；`--no-sessions` 关 |
-| 附件原件（`sessions/attachments/`） | 同上 | 默认带；`--no-attachments` 关（**唯一会失控的体积**） |
-| 记忆（`memory/`） | zip 内 `memory/` | 默认带；`--no-memory` 关 |
-| git 全部历史 | 只有 `--with-history` 才有 | 整机迁移 / 要保留演进轨迹时才开 |
-| `artifacts/`、`node_modules/`、`.venv/`、`__pycache__/`、`sessions/env/`、`sessions/workflow-runs/`、`.agent/local.json` | **永远不进包** | — |
+| Assets (`agent.md` / `skills/` / `knowledge/` / `workflows/` / `scripts/` … all tracked files count; untracked files living in the 9 asset directories count too) | `repo.bundle`, **1 commit, no git history** | mandatory; `--no-assets` gives a data-only backup (such a package **cannot be imported back**) |
+| Session bodies (`sessions/<id>.json`, `<id>.<exec>.ndjson`) | `sessions/` inside the zip | on by default; `--no-sessions` turns it off |
+| Attachment originals (`sessions/attachments/`) | same as above | on by default; `--no-attachments` turns it off (**the only unbounded size**) |
+| Memory (`memory/`) | `memory/` inside the zip | on by default; `--no-memory` turns it off |
+| Full git history | only with `--with-history` | turn on for whole-machine migration or when the evolution trail must be preserved |
+| `artifacts/`, `node_modules/`, `.venv/`, `__pycache__/`, `sessions/env/`, `sessions/workflow-runs/`, `.agent/local.json` | **never in the package** | — |
 
-`--no-state` = 会话、附件、记忆三样全不带（只要资产）。
+`--no-state` = drop all three of sessions, attachments, and memory (assets only).
 
-为什么用 bundle 而不是拷目录：**文件模式**由 git 保证。手工 zip 会把 `100755` 的脚本变成 `644`，导入后工作区立刻脏、**无法 fork**。
+Why a bundle instead of copying the directory: **file modes** are guaranteed by git. A hand-made zip turns `100755` scripts into `644`, so the workspace is immediately dirty after import and **cannot be forked**.
 
-## 4. 五个配方
+## 4. Five Recipes
 
-**A. 备份**（丢了就得重做的那种资产）
-
-```bash
-node "$CLI" export <name> --out ~/备份/agents/<name>-$(date +%Y%m%d).zip
-```
-
-工作区脏也照导：快照就是「现在的样子」，全程不动你的索引与历史，包内的内容仍是一个干净提交。
-
-**B. 换机迁移**（连对话和记忆一起走）
+**A. Backup** (the kind of asset you would have to rebuild from scratch if lost)
 
 ```bash
-# 旧机
-node "$CLI" export <name> --with-history --out /media/u盘/<name>.zip
-# 新机
-node "$CLI" import /media/u盘/<name>.zip
+node "$CLI" export <name> --out ~/backups/agents/<name>-$(date +%Y%m%d).zip
 ```
 
-新机上没有旧机的模型连接 → 导入会把这个 `model` 擦掉并提示重选。这是**预期**（否则是指向空连接的死引用），不是导入失败。
+A dirty workspace exports just the same: the snapshot is "as it looks right now", the export never touches your index or history, and the contents of the package are still a clean commit.
 
-**C. 装砸了 / 改坏了要回退**
+**B. Migrate to a new machine** (conversations and memory come along)
 
-1. 先确认手上有包（**备份是回退的前提**）；没有包就走 git。
-2. `node "$CLI" import <包.zip> --on-conflict replace` —— 旧的被挪到 `<agentsRoot>/.replaced-<name>-<时间戳>`，**不删**；装完不满意还能拿回来。
-3. 只坏了一个文件、没换过版本：`git revert <commit>` 或 `git checkout <commit> -- <path>` 更小更快。**不许** `git reset --hard`：会连别的未提交改动一起抹掉。
+```bash
+# old machine
+node "$CLI" export <name> --with-history --out /media/usb/<name>.zip
+# new machine
+node "$CLI" import /media/usb/<name>.zip
+```
 
-**D. 只发资产当模板**（对方从空对话开始）
+The new machine has none of the old machine's model connections → the import wipes that `model` and prompts you to pick one again. That is **expected** (otherwise it would be a dangling reference to a connection that isn't there), not a failed import.
+
+**C. Roll back a botched install or a bad change**
+
+1. First confirm you have a package in hand (**a backup is the precondition for rollback**); if there is no package, use git.
+2. `node "$CLI" import <package.zip> --on-conflict replace` — the old one is moved to `<agentsRoot>/.replaced-<name>-<timestamp>` and is **not deleted**; if the install is still not right you can get it back.
+3. Only one file broke and you never changed versions: `git revert <commit>` or `git checkout <commit> -- <path>` is smaller and faster. **Never** `git reset --hard`: it wipes other uncommitted work along with it.
+
+**D. Ship assets only, as a template** (the receiver starts from an empty conversation)
 
 ```bash
 node "$CLI" export <name> --no-state --out ...
 ```
 
-**E. 先看多大再决定**
+**E. Check the size before deciding**
 
-`export` 直接打印 KB 与 warnings；包超过 20MB 会**点名最大的几个资产**。附件常常几百 MB —— 只想带对话就先 `--no-attachments`。
+`export` prints KB and warnings directly; if the package exceeds 20MB it **names the largest assets**. Attachments are often hundreds of MB — if you only want the conversation, start with `--no-attachments`.
 
-## 5. 判断与坑（按踩到的频率）
+## 5. Judgment Calls and Traps (ordered by how often they bite)
 
-| 情况 | 怎么办 |
+| Situation | What to do |
 |---|---|
-| 同名 Agent 已存在 | 默认 `abort`（拒绝，不覆盖）。覆盖 → `--on-conflict replace`（旧包挪到 `.replaced-*`）；并存 → `--on-conflict rename`（自动改 `<name>-2`）或 `--name <新名字>` |
-| 想导入覆盖 `meta-agent` | 平台**硬拒绝**。元智能体回退走自己的 git 提交；确实要装一份用 `--name meta-agent-<x>` |
-| 包里缺 `repo.bundle` | 那是 `--no-assets` 的数据备份，**导入不回来** |
-| 包里缺 `skills/self-improve/SKILL.md` | 导入会被拒绝（装进来也没法自进化） |
-| 有文件没进包 | 它们是**未跟踪**文件（`work/`、`tmp/`、顶层 `*.zip` …），只在 warnings 里被点名。真要带走 → 先 `git add` 提交，或挪进 `skills/ knowledge/ scripts/` 等资产目录 |
-| `--with-history` 包巨大 | 历史里的产物也被带走了。不是整机迁移就别开 |
-| 导入后工作区该不该干净 | 该。改名、擦模型这些改写平台已经**提交**了；导入结果是干净、可 fork 的工作区 |
+| An Agent with the same name already exists | Default is `abort` (refuse, no overwrite). Overwrite → `--on-conflict replace` (the old copy is moved to `.replaced-*`); coexist → `--on-conflict rename` (auto-renames to `<name>-2`) or `--name <new-name>` |
+| You want to overwrite `meta-agent` by import | The platform **hard-rejects** it. Roll back the Meta-Agent through its own git commits; if you really need a copy, use `--name meta-agent-<x>` |
+| The package has no `repo.bundle` | That is a data-only backup from `--no-assets`, and **cannot be imported back** |
+| The package has no `skills/self-improve/SKILL.md` | The import is rejected (it could not self-evolve once installed) |
+| Some files didn't make it into the package | They are **untracked** files (`work/`, `tmp/`, top-level `*.zip` …) and are only named in warnings. If they really must travel → `git add` and commit first, or move them into an asset directory such as `skills/ knowledge/ scripts/` |
+| `--with-history` makes a huge package | Build artifacts from history come along too. Don't enable it unless this is a whole-machine migration |
+| Should the workspace be clean after an import | Yes. Rewrites such as renaming and wiping the model are already **committed** by the platform; the import result is a clean, forkable workspace |
 
-## 6. 做完报告什么
+## 6. What to Report When Done
 
-- 包在哪、多大、带了哪几样（资产 / 会话 / 附件 / 记忆 / 历史）；
-- warnings 有几条、点名了哪些没进包的文件；
-- 导入：装成了谁（是否改名）、旧的挪到哪（`replace` 时）、模型是不是要重选；
-- 回退：回到哪个 revision、现在 `git status` 干净吗。
+- where the package is, how big it is, which parts it carries (assets / sessions / attachments / memory / history);
+- how many warnings there are and which excluded files they name;
+- import: which Agent it was installed as (whether it was renamed), where the old one was moved (`replace`), whether the model must be re-selected;
+- rollback: which revision you returned to, and whether `git status` is clean now.
 
-别只说「备份好了」—— 包路径和大小是用户唯一能自己核对的东西。
+Don't just say "backed up" — the package path and size are the only things the user can verify on their own.
 
-## 7. 反模式
+## 7. Anti-Patterns
 
-- ❌ 手工 `zip -r` 整个工作区 —— 丢可执行位、把 `.git` 在途索引一起打包、导入后不能 fork。
-- ❌ 把包 `--out` 落在工作区里。
-- ❌ 回退用 `git reset --hard` 或删目录重装 —— 会抹掉别人和未提交的活儿；`--on-conflict replace` 本来就把旧的留好了。
-- ❌ `--on-conflict replace` 之前不先 `export` 一份（覆盖能回头，但先留退路更省事）。
-- ❌ 把「导入」当「新建 Agent」—— 新建是 `create-agent` 的 fork。
-- ❌ 迁移后发现模型空了就以为导入失败 —— 那是「本机」的承诺搬不走，重选一次即可。
+- ❌ Hand-rolling `zip -r` over the whole workspace — loses executable bits, packs `.git`'s in-flight index, and leaves a workspace that cannot be forked after import.
+- ❌ Leaving the package `--out` inside the workspace.
+- ❌ Using `git reset --hard` or deleting the directory and reinstalling for a rollback — it wipes other people's and uncommitted work; `--on-conflict replace` already keeps the old copy.
+- ❌ Running `--on-conflict replace` without `export`ing a copy first (an overwrite can be undone, but leaving yourself an out is cheaper).
+- ❌ Treating "import" as "create Agent" — creating is a fork, and that belongs to `create-agent`.
+- ❌ Assuming the import failed because the model came up empty after migration — that is a promise from the old machine that cannot travel; just select it again.

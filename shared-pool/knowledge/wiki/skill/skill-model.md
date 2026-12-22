@@ -1,19 +1,19 @@
 # Skill Model
 
-Skill 是可复用的方法论，回答“怎么做得更好”。
+A Skill is reusable methodology; it answers "how do I do this better".
 
-一个有效 Skill 至少包含：
+A valid Skill contains at least:
 
-- 适用范围
-- 输入与前置条件
-- 执行步骤
-- 验证方式
-- 已知限制
+- Scope of applicability
+- Inputs and preconditions
+- Execution steps
+- Verification method
+- Known limitations
 
-Skill 的生命周期：
+Skill lifecycle:
 
 ```text
 candidate → tested → validated → revised → deprecated
 ```
 
-单次成功只能产生 candidate evidence；重复任务和独立验证才能提高 confidence。Skill 不应保存一次任务的临时状态。
+A single success only produces candidate evidence; repeated tasks and independent validation are what raise confidence. A Skill should not store the temporary state of one task.

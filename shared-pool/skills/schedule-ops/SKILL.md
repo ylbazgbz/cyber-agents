@@ -3,150 +3,150 @@ name: schedule-ops
 version: 2.1.3
 category: ops
 level: L1
-description: 管理平台定时任务：创建、查询、修改、删除。用本地 CLI（schedule.js）一条命令搞定，不碰 HTTP/端口，也不需要读源码或查文档。当用户说「每天/明天/X 分钟后 让某 Agent 做某事」，或要查看/改/删定时任务时用本技能。
+description: Manage platform scheduled jobs: create, query, update, delete. One local CLI command (schedule.js) does it all — no HTTP, no ports, no need to read source or docs. Use this Skill when the user says "every day / tomorrow / in X minutes have some Agent do something", or wants to view, change, or delete a scheduled job.
 inputs:
   - action (list|create|update|delete)
-  - task_id (update/delete 需要，可为唯一 id 前缀)
-  - agent (create 需要)
-  - schedule (cron 表达式)
-  - prompt (任务提示词)
-  - enabled (可选，默认 true)
-  - timezone (可选；不填=系统时区)
+  - task_id (required for update/delete; a unique id prefix works)
+  - agent (required for create)
+  - schedule (cron expression)
+  - prompt (the task prompt)
+  - enabled (optional, default true)
+  - timezone (optional; unset = system timezone)
 outputs:
-  - 任务列表（含下次执行时间与上次结果）或单个任务
+  - The job list (with next run time and last result) or a single job
 dependencies:
-  - 本机有 node（平台内置）
+  - node available on this machine (bundled with the platform)
 next_skills:
   - project-ops
 ---
 
 # Skill: Schedule Operations
 
-## 0. 一句话
+## 0. In One Sentence
 
-**把用户的话翻成一条 `add` 命令 → 跑掉 → `list` 确认。完。**
+**Turn the user's words into one `add` command → run it → confirm with `list`. Done.**
 
-不要去读 croner、不要查端口、不要打开 `schedules.json`、不要 `sleep` 等它触发。
+Don't read croner, don't look up ports, don't open `schedules.json`, don't `sleep` waiting for it to fire.
 
-> **只调度，不代做。** 任务到点要做什么，是你写进 `prompt` 的一段文字，由**到点时新起的那个 session**去执行 —— **你现在不需要去做那件事**，也不需要先把它的产物（页面、脚本、目录）准备好。除非用户明确说"现在就顺手做好"。
+> **Schedule only, don't do the work yourself.** What the job does when it fires is a piece of text you write into `prompt`, executed by **the brand-new session started at that moment** — **you do not need to do that work now**, nor to prepare its artifacts (pages, scripts, directories) in advance. Unless the user explicitly says "just do it now while you're at it".
 
-命令本体：
+The command itself:
 
 ```bash
 node "$ROOT/dist/common/server/cli/schedule.js" <list|add|update|remove> …
 ```
 
-`$ROOT` 是平台注入的环境变量，指向 payload 根（开发态=仓库根，安装态=`<安装目录>/resources`）。**不要猜路径，更不要猜端口。**
+`$ROOT` is an environment variable injected by the platform, pointing at the payload root (dev = repo root, installed = `<install-dir>/resources`). **Don't guess paths, and even less the port.**
 
-**运行时/模型**：任务默认跟随目标 Agent 的 `.agent/runtime.yaml`；要为这条任务单独指定，加 `--runtime <id> --model <id>`（`add`/`update` 都支持；不填即跟随 Agent）。
+**Runtime / model**: a job follows the target Agent's `.agent/runtime.yaml` by default; to pin them for this job, add `--runtime <id> --model <id>` (both `add` and `update` support it; leave them out and it follows the Agent).
 
-**改已有任务**：`update <id> [--cron "<新表达式>"] [--prompt <文本>] [--timezone <tz>] [--runtime <id>] [--model <id>] [--enabled false]`，`<id>` 可用唯一前缀。
-改时间用 **`--cron`**（与 `add` 同名）；**只改你写出来的字段**，其余保持原样。
-一个可改字段都没给（或旗标名写错）会直接报 `error:`，不会假装成功——看到成功却觉得没改，先 `list` 复核。
+**Changing an existing job**: `update <id> [--cron "<new expression>"] [--prompt <text>] [--timezone <tz>] [--runtime <id>] [--model <id>] [--enabled false]`, where `<id>` may be a unique prefix.
+To change the time use **`--cron`** (same name as in `add`); **only the fields you write out change**, the rest stay as they are.
+If not a single changeable field is given (or a flag name is misspelled), it reports `error:` — it will not pretend to succeed; if it says success but nothing seems to have changed, double-check with `list`.
 
-## 1. 把用户的话直接翻成命令
+## 1. Turn the User's Words Straight into a Command
 
-| 用户怎么说 | 你要跑的 |
+| What the user says | What you run |
 |---|---|
-| "每天 9 点让 X 做 Y" | `add --agent X --cron "0 9 * * *" --prompt "Y"` |
-| "工作日 9 点…" | `--cron "0 9 * * 1-5"` |
-| "每 30 分钟…" | `--cron "*/30 * * * *"` |
-| "每周一 8 点…" | `--cron "0 8 * * 1"` |
-| **"3 分钟后 / 今天 18:39 / 明天 9 点，做一次 Y"** | 见 §2 —— 平台**没有一次性任务**，写死时刻 + 让任务自删 |
-| "我有哪些定时任务" | `list` |
-| "用 X 运行时 / 指定模型跑" | `add … --runtime <id> --model <id>`（可选；不填跟随 Agent 的 `runtime.yaml`） |
-| "改一下 / 删掉" | `update <id>` / `remove <id>`（<id> 可用唯一前缀；改时间用 `--cron`） |
+| "Every day at 9, have X do Y" | `add --agent X --cron "0 9 * * *" --prompt "Y"` |
+| "Weekdays at 9…" | `--cron "0 9 * * 1-5"` |
+| "Every 30 minutes…" | `--cron "*/30 * * * *"` |
+| "Mondays at 8…" | `--cron "0 8 * * 1"` |
+| **"In 3 minutes / today at 18:39 / tomorrow at 9, do Y once"** | see §2 — the platform **has no one-shot jobs**; pin the time and have the job delete itself |
+| "What scheduled jobs do I have" | `list` |
+| "Use runtime X / pin a model" | `add … --runtime <id> --model <id>` (optional; omit and it follows the Agent's `runtime.yaml`) |
+| "Change it / delete it" | `update <id>` / `remove <id>` (`<id>` may be a unique prefix; use `--cron` to change the time) |
 
-## 2. 一次性任务（平台没有 one-shot —— 用手上这套）
+## 2. One-Shot Jobs (the platform has no one-shot — use what you have)
 
-把目标时刻填进 **分 时 日 月**，再让任务**跑完把自己删掉**：
+Put the target moment into **minute hour day month**, then have the job **delete itself when it is done**:
 
 ```bash
-# 算时刻：date -d '+3 minutes' '+%M %H %d %m'   ← 一行就出
+# compute the moment: date -d '+3 minutes' '+%M %H %d %m'   ← one line gives it
 node "$ROOT/dist/common/server/cli/schedule.js" add --agent <A> \
-  --cron "<分> <时> <日> <月> *" --id <短id> \
-  --prompt "<要做什么>。做完后运行：node \"$ROOT/dist/common/server/cli/schedule.js\" remove <短id> —— 这是一次性任务，不删会明年同日再跑。"
+  --cron "<minute> <hour> <day> <month> *" --id <short-id> \
+  --prompt "<what to do>. When done run: node \"$ROOT/dist/common/server/cli/schedule.js\" remove <short-id> — this is a one-shot job; if it isn't removed it will run again next year on the same date."
 ```
 
-- **`--id <短id>`**（如 `clock-once`）起个能认的名字，自删命令里才好引用。
-- **不用传 `--timezone`** —— 不填就是系统时区（见 §4）。
-- 写死"日+月"本身也是保险：万一自删没成功，也是**明年**才再跑，不是明天。
+- **`--id <short-id>`** (e.g. `clock-once`) gives it a recognizable name so the self-delete command can reference it.
+- **No need to pass `--timezone`** — unset means the system timezone (see §4).
+- Pinning "day + month" is itself a safeguard: even if the self-delete fails, it only runs again **next year**, not tomorrow.
 
-## 3. 确认生效（一条命令，别睡等）
+## 3. Confirm It Took Effect (one command, don't sleep-wait)
 
 ```bash
 node "$ROOT/dist/common/server/cli/schedule.js" list
 ```
 
-看到 `nextRunAt` 且时刻对 → **注册上了**（调度器一个对账周期内认它）。**不要 `sleep` 等到它触发** —— 那是白占你的时间。要立刻验证，让用户在 UI 点「立即执行」。
+Seeing `nextRunAt` with the right time → **it is registered** (the scheduler picks it up within one reconciliation cycle). **Do not `sleep` until it fires** — that just burns your time. To verify right now, have the user click "Run now" in the UI.
 
-**报时间给用户抄 `nextRunAtLocal` / `lastRunAtLocal`**：`nextRunAt` 是 UTC，同一份 JSON 里另给了本地写法（如 `2026-11-18 09:00:00+08:00`）。别自己拿 `…Z` 换算—— 那一步错过（参考 `job-ops` 的 2026-11-17）。
+**When reporting a time to the user, copy `nextRunAtLocal` / `lastRunAtLocal`**: `nextRunAt` is UTC, and the same JSON also carries the local form (such as `2026-11-18 09:00:00+08:00`). Don't convert from `…Z` yourself — that is the step that went wrong (see the 2026-11-17 incident in `job-ops`).
 
-## 4. 不用做的事（省掉这些探索）
+## 4. What You Don't Need to Do (skip these detours)
 
-- **不用读 croner 源码 / 不用查它支持什么** —— 上面就是全部用法。
-- **不用查端口** —— CLI 不碰 HTTP。
-- **不用打开 `schedules.json`** —— 格式 CLI 管，写错它会报错且不写入。
-- **不用判断"后台进程会不会被杀 / DISPLAY / 端口占用"** —— 那是任务内容的事，交给到点那个 session；真失败了它自己会报。
-- **时区**：不填 → **系统时区**（跑平台那台机器的本地时区），**不是 UTC**。别为此翻源码。
+- **No need to read croner's source / check what it supports** — the above is the entire usage.
+- **No need to look up the port** — the CLI does not touch HTTP.
+- **No need to open `schedules.json`** — the CLI owns the format; a bad write errors out and writes nothing.
+- **No need to reason about "will the background process be killed / DISPLAY / port conflicts"** — that is the job's content, handled by the session that fires; if it really fails, it reports it itself.
+- **Timezone**: unset → **system timezone** (the local timezone of the machine running the platform), **not UTC**. Don't go reading source over it.
 
-## 5. Cron 速查
+## 5. Cron Cheat Sheet
 
 ```text
-┌──────────── 分钟 (0-59)
-│ ┌──────────── 小时 (0-23)
-│ │ ┌──────────── 日 (1-31)
-│ │ │ ┌──────────── 月 (1-12)
-│ │ │ │ ┌──────────── 星期几 (0-7, 0 和 7 都是周日)
+┌──────────── minute (0-59)
+│ ┌──────────── hour (0-23)
+│ │ ┌──────────── day (1-31)
+│ │ │ ┌──────────── month (1-12)
+│ │ │ │ ┌──────────── weekday (0-7, both 0 and 7 are Sunday)
 │ │ │ │ │
 * * * * *
 ```
 
-`0 9 * * *` 每天 9:00 ｜ `0 9 * * 1-5` 工作日 9:00 ｜ `*/30 * * * *` 每 30 分钟 ｜ `0 9,18 * * *` 每天 9 点和 18 点 ｜ `0 0 1 * *` 每月 1 号。
+`0 9 * * *` every day at 9:00 ｜ `0 9 * * 1-5` weekdays at 9:00 ｜ `*/30 * * * *` every 30 minutes ｜ `0 9,18 * * *` every day at 9:00 and 18:00 ｜ `0 0 1 * *` the 1st of every month.
 
-**粒度是分钟**（没有秒）。"3 分钟后"就是下一个分钟点。
+**Granularity is minutes** (no seconds). "In 3 minutes" means the next minute mark.
 
-## 6. 写 prompt 的规矩
+## 6. Rules for Writing the Prompt
 
-到点那个 session 是**全新的、没有上下文**：prompt 必须**自包含** —— 谁、做什么、什么算成功、做完还要干什么（比如 §2 的自删）。别指望它知道你刚才聊过什么。
+The session that fires is **brand new and has no context**: the prompt must be **self-contained** — who, what to do, what counts as success, and what to do afterwards (such as the self-delete in §2). Don't expect it to know what you were just talking about.
 
 ## 7. Decision Rules
 
-| 情况 | 处理 |
+| Situation | Handling |
 |---|---|
-| cron 无效 | CLI 会报错并**不写入**；改对再跑 |
-| 用户只说了"每天做 XXX" | 按 §1 直接翻，别追问；除非 Agent 名或"做什么"确实不清 |
-| 用户说"现在就跑一次" | 让 Ta 在 UI 点「立即执行」（CLI 不做——那要起 Session） |
-| 任务不存在 | `list` 让用户挑，别猜 id |
-| 用户说"先别跑 / 暂停" | `update <id> --enabled false` —— **别删**，他说不定只是暂时不要 |
-| 改 / 删 | `update` / `remove`，先 `list` 找到 id 前缀，**确认后**再跑 |
+| invalid cron | The CLI errors out and **writes nothing**; fix it and run again |
+| the user only says "do XXX every day" | translate it per §1 directly, don't ask follow-ups; unless the Agent name or the "what to do" is genuinely unclear |
+| the user says "run it once now" | have them click "Run now" in the UI (the CLI won't — that would start a Session) |
+| the job does not exist | `list` and let the user pick; don't guess the id |
+| the user says "hold off / pause" | `update <id> --enabled false` — **don't delete**; they may only want it paused for now |
+| change / delete | `update` / `remove`; `list` first to find the id prefix, and run it **after confirming** |
 
 ## 8. Anti-Patterns
 
-- ❌ **现在就把任务内容做了**（写页面、起服务、测一遍）—— 那是到点那个 session 的事。你只写 prompt。
-- ❌ **`sleep` 等到它触发**来"验证" —— 用 `list` 看 `nextRunAt` 就够。
-- ❌ 手工 `curl http://localhost:<port>/api/schedules` —— 端口随机，本技能的存在就是为了不碰它。
-- ❌ 直接编辑 `runtime/schedules.json` 或去改 `schedule-state.json`（后者是调度器写的）。
-- ❌ 不验证 cron 就创建；不确认就删除。
+- ❌ **Doing the job's content right now** (writing the page, starting the service, testing it) — that is the firing session's job. You only write the prompt.
+- ❌ **`sleep`ing until it fires** to "verify" — reading `nextRunAt` via `list` is enough.
+- ❌ Hand-rolling `curl http://localhost:<port>/api/schedules` — the port is random, and the whole point of this Skill is not touching it.
+- ❌ Editing `runtime/schedules.json` directly, or editing `schedule-state.json` (the latter is written by the scheduler).
+- ❌ Creating without validating the cron; deleting without confirming.
 
 ## 9. Examples
 
-**每天**（用户："每天早上 9 点让 wechat-agent 搜 AI 新闻"）
+**Daily** (user: "every morning at 9, have wechat-agent search AI news")
 
 ```bash
 node "$ROOT/dist/common/server/cli/schedule.js" add \
-  --agent wechat-agent --cron "0 9 * * *" --prompt "搜索并整理今天最新的 AI 新闻"
+  --agent wechat-agent --cron "0 9 * * *" --prompt "Search and summarize today's latest AI news"
 ```
-→ 然后 `list` 确认 `nextRunAt` 是明天 09:00。汇报："已创建，下次 明天 09:00。"
+→ then `list` to confirm `nextRunAt` is tomorrow 09:00. Report: "Created; next run tomorrow at 09:00."
 
-**一次性**（用户："3 分钟后起一个 web 电子时钟"）
+**One-shot** (user: "in 3 minutes start a web digital clock")
 
 ```bash
 # date -d '+3 minutes' '+%M %H %d %m'  →  39 18 24 09
 node "$ROOT/dist/common/server/cli/schedule.js" add --agent meta-agent \
   --cron "39 18 24 09 *" --id clock-once \
-  --prompt "启动一个本地 web 电子时钟（写一个显示当前时间的 HTML 页面并用 python3 http.server 在 127.0.0.1:8899 后台常驻），确认可访问后运行：node \"$ROOT/dist/common/server/cli/schedule.js\" remove clock-once（一次性任务，必须删）。"
+  --prompt "Start a local web digital clock (write an HTML page showing the current time and keep it running in the background with python3 http.server on 127.0.0.1:8899); once it is reachable run: node \"$ROOT/dist/common/server/cli/schedule.js\" remove clock-once (one-shot job, must be deleted)."
 ```
-→ `list` 确认；汇报访问地址与触发时刻。**不要现在就去把那个时钟做出来。**
+→ confirm with `list`; report the URL and the firing time. **Do not go build that clock right now.**
 
-**查看**：`list` → 逐条给出 id 前 8 位、agent、cron 的人话、启用状态、`nextRunAt`、上次结果。
+**Viewing**: `list` → for each job give the first 8 characters of the id, the agent, the cron in plain words, the enabled state, `nextRunAt`, and the last result.

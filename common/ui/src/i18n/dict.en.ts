@@ -171,7 +171,7 @@ export const en: Dict = {
   "settings.platform.log": "Backend log",
   "settings.platform.helpLink": "Troubleshooting lives in Help & diagnostics →",
   "settings.platform.about": "About",
-  "settings.platform.aboutTitle": "Product name, version, build, company, support email and data directory",
+  "settings.platform.aboutTitle": "Product name, version, build, project, support email and data directory",
   "settings.platform.buildLabel": "build",
   "path.copy": "Copy full path",
 
@@ -856,7 +856,7 @@ export const en: Dict = {
   "about.field.product": "Product",
   "about.field.version": "Version",
   "about.field.build": "Build",
-  "about.field.company": "Legal entity",
+  "about.field.company": "Project",
   "about.field.copyright": "Copyright",
   "about.field.email": "Support email",
   "about.copyEmail": "Copy the address",

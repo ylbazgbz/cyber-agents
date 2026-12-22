@@ -62,7 +62,7 @@ describe("job-ops skill matches the real job API", () => {
       }
       for (const path of paths) {
         if (anyMethod.has(path)) continue;
-        expect(line, `单条 URL 只能作为反例出现，不能当可用路径：${line}`).toMatch(/不存在|不是|禁止|不要|别用/);
+        expect(line, `单条 URL 只能作为反例出现，不能当可用路径：${line}`).toMatch(/不存在|不是|禁止|不要|别用|does not exist|doesn't exist|not exist|never|forbidden|do not use|don't use/i);
       }
     }
     expect(routes).not.toContain("GET /api/jobs/:id");
@@ -79,9 +79,9 @@ describe("job-ops skill matches the real job API", () => {
 });
 
 describe("job-ops skill documents the registration parameters", () => {
-  it("has a 登记 section that covers every flag the CLI accepts", () => {
-    const body = section("登记");
-    expect(body, "注入契约指向的「登记」章节必须存在").not.toBe("");
+  it("has a Registration section that covers every flag the CLI accepts", () => {
+    const body = section("Registration");
+    expect(body, "注入契约指向的「Registration」章节必须存在").not.toBe("");
 
     const usage = /const USAGE = `([\s\S]*?)`;/.exec(readFileSync(CLI_PATH, "utf8"))?.[1] ?? "";
     expect(usage).toContain("--hook");
@@ -90,7 +90,7 @@ describe("job-ops skill documents the registration parameters", () => {
     const flags = [...new Set([...addLines.matchAll(/(^|[\s[(])--([a-z][a-z-]+)/g)].map((match) => match[2]!))];
     expect(flags.length).toBeGreaterThan(5);
     for (const flag of flags) {
-      expect(body, `「登记」章节没写 --${flag}`).toContain(`--${flag}`);
+      expect(body, `「Registration」章节没写 --${flag}`).toContain(`--${flag}`);
     }
   });
 

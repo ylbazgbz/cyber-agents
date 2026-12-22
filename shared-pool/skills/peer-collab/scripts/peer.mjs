@@ -1,37 +1,37 @@
 #!/usr/bin/env node
 /**
- * 协作派活（peer batch）的命令行入口——只用 Node 内置能力（`fetch`），零依赖。
+ * Command-line entry point for collaborative dispatch (peer batch) — Node built-ins only (`fetch`), zero dependencies.
  *
- * 为什么有它：批次的操作面是十几个 HTTP 路由（`/api/peer/*`），每次现写 curl 既容易漏字段
- * 又没法复用。这里把「开批次 / 加一步 / 看进度 / 返工 / 叫停 / 读计划」收成子命令，
- * 参数名与引擎字段一一对应（`service.ts` 的 `AddTaskInput`、`routes/peer.ts` 的校验）。
+ * Why it exists: the surface of a batch is a dozen-odd HTTP routes (`/api/peer/*`); hand-writing curl each time
+ * both misses fields easily and can't be reused. This collapses "open a batch / add a step / check progress / rework / cancel / read the plan" into subcommands,
+ * with argument names matching the engine fields one to one (`AddTaskInput` in `service.ts`, the validation in `routes/peer.ts`).
  *
- * 输出纪律：默认给人看（一行一步）；`--json` 原样输出接口返回，供程序化消费。
- * 出错一律非零退出 + stderr 一行原因（接口 400 的正文就是原因，不吞）。
+ * Output discipline: human-readable by default (one line per step); `--json` prints the API response as-is, for programmatic use.
+ * Any error exits non-zero with a one-line reason on stderr (the body of a 400 is the reason; don't swallow it).
  */
 import process from "node:process";
 
-const USAGE = `用法：node peer.mjs <命令> [参数]
+const USAGE = `Usage: node peer.mjs <command> [arguments]
 
-读
-  list   --owner <会话id>                          这一批活属于哪个入口会话（聊天页按它取数）
-  show   --owner <会话id> [--batch <批次id>]        每一步一行：状态 / 执行 / 耗时 / 派过几次（缺 --batch 就取最近一批）
-  plan   --batch <批次id> [--path]                 读任务计划（分工+进度+事件），顺手落盘一份
+Read
+  list   --owner <session id>                        which entry session this batch belongs to (the chat page reads by it)
+  show   --owner <session id> [--batch <batch id>]    one line per step: status / agent / elapsed / attempts (without --batch it takes the latest batch)
+  plan   --batch <batch id> [--path]                 read the task plan (division + progress + events) and write a copy to disk on the way
 
-写
-  create --owner-agent <名> --owner-session <会话id> --title <标题> [--spec <共享要求绝对路径>]
-  add    --batch <id> --agent <名> --title <标题>
-         [--goal <这一步要做什么>] [--accept <验收判据>]
-         [--deps <任务id,任务id>] [--session <复用的子会话id>] [--timeout-min <分钟>]
-  artifact --batch <id> --task <id> --kind file --path <绝对路径> [--min-bytes <n>]
-           --kind text --message-id <该轮回复的 id>   |   --kind link --url <url>
-  accept|reject|retry|extend|cancel|abandon --batch <id> --task <id> [--note <一句话>]
-  rework --batch <id> --task <id> --note <要改什么> [--agent <换成谁做>]
-  spec   --batch <id> [--path <新的共享要求路径>]    共享要求改了 → 版本 +1
+Write
+  create --owner-agent <name> --owner-session <session id> --title <title> [--spec <absolute path to the shared requirements>]
+  add    --batch <id> --agent <name> --title <title>
+         [--goal <what this step should do>] [--accept <acceptance criteria>]
+         [--deps <task id, task id>] [--session <sub-session id to reuse>] [--timeout-min <minutes>]
+  artifact --batch <id> --task <id> --kind file --path <absolute path> [--min-bytes <n>]
+           --kind text --message-id <id of the reply in that round>   |   --kind link --url <url>
+  accept|reject|retry|extend|cancel|abandon --batch <id> --task <id> [--note <one line>]
+  rework --batch <id> --task <id> --note <what to change> [--agent <who else should do it>]
+  spec   --batch <id> [--path <new shared requirements path>]    shared requirements changed → version +1
 
-全局
-  --json     原样输出接口 JSON
-  平台地址：CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > 8091（平台会注入，通常不用传）
+Global
+  --json     print the API JSON as-is
+  Platform address: CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > 8091 (the platform injects it, usually no need to pass)
 `;
 
 function parseArgs(argv) {
@@ -39,7 +39,7 @@ function parseArgs(argv) {
   const flags = {};
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i];
-    if (!token.startsWith("--")) throw new Error(`无法识别的参数：${token}`);
+    if (!token.startsWith("--")) throw new Error(`unrecognized argument: ${token}`);
     const key = token.slice(2);
     const next = rest[i + 1];
     if (next === undefined || next.startsWith("--")) {
@@ -72,28 +72,28 @@ async function call(method, path, body) {
     data = { raw: text };
   }
   if (!response.ok) {
-    // 400 的正文就是原因（引擎抛的 Error.message），直接抛出去，不要再包一层「请求失败」。
+    // the body of a 400 is the reason (the Error.message the engine threw); throw it straight out, don't wrap it in another "request failed" layer.
     const reason = data?.error ?? data?.data?.error ?? data?.message ?? text;
     throw new Error(`${response.status} ${reason}`);
   }
-  // 平台成功响应统一包在 `{data: ...}` 里（见 `http.ts`），这里统一拆掉，调用方只看业务体。
+  // platform success responses are all wrapped in `{data: ...}` (see `http.ts`); unwrap uniformly here so callers only see the business body.
   if (data && typeof data === "object" && "data" in data) return data.data;
   return data;
 }
 
 function need(flags, key) {
   const value = flags[key];
-  if (typeof value !== "string" || !value.trim()) throw new Error(`缺少 --${key}`);
+  if (typeof value !== "string" || !value.trim()) throw new Error(`missing --${key}`);
   return value.trim();
 }
 
 function duration(ms) {
   if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0) return "—";
   const sec = Math.max(1, Math.round(ms / 1000));
-  if (sec < 60) return `${sec} 秒`;
+  if (sec < 60) return `${sec}s`;
   const min = Math.floor(sec / 60);
-  if (min < 60) return sec % 60 ? `${min} 分 ${sec % 60} 秒` : `${min} 分`;
-  return `${Math.floor(min / 60)} 小时 ${min % 60} 分`;
+  if (min < 60) return sec % 60 ? `${min}m ${sec % 60}s` : `${min}m`;
+  return `${Math.floor(min / 60)}h ${min % 60}m`;
 }
 
 function taskIdOf(flags) {
@@ -103,19 +103,19 @@ function taskIdOf(flags) {
 function printRows(batch) {
   const rows = batch.rows ?? [];
   if (!rows.length) {
-    console.log("（这一批还没有步骤）");
+    console.log("(this batch has no steps yet)");
     return;
   }
-  console.log(`${batch.title} · ${batch.doneCount}/${batch.total} 完成${batch.failedCount ? ` · ${batch.failedCount} 未成功` : ""}`);
+  console.log(`${batch.title} · ${batch.doneCount}/${batch.total} done${batch.failedCount ? ` · ${batch.failedCount} unsuccessful` : ""}`);
   rows.forEach((row, index) => {
-    const blocked = row.blockedBy ? `  ← 等「${row.blockedBy.title}」` : "";
-    const artifact = row.artifact?.path ?? row.artifact?.url ?? (row.artifact?.messageId ? "（回复）" : "");
+    const blocked = row.blockedBy ? `  ← waiting on "${row.blockedBy.title}"` : "";
+    const artifact = row.artifact?.path ?? row.artifact?.url ?? (row.artifact?.messageId ? "(reply)" : "");
     const where = artifact ? `  → ${artifact}` : "";
     const fail = row.failureDetail ? `  （${row.failureDetail}）` : "";
     console.log(
-      `${index + 1}. ${row.status.padEnd(9)} ${row.agent}  ${duration(row.elapsedMs)}  第${row.attempts}次  ${row.title}${blocked}${where}${fail}`,
+      `${index + 1}. ${row.status.padEnd(9)} ${row.agent}  ${duration(row.elapsedMs)}  attempt ${row.attempts}  ${row.title}${blocked}${where}${fail}`,
     );
-    console.log(`   任务 ${row.taskId} · 会话 ${row.peerSessionId}`);
+    console.log(`   task ${row.taskId} · session ${row.peerSessionId}`);
   });
 }
 
@@ -135,21 +135,21 @@ async function main() {
       const data = await call("GET", `/api/peer/batches?ownerSessionId=${encodeURIComponent(owner)}`);
       if (json) return console.log(JSON.stringify(data, null, 2));
       const batches = data.batches ?? [];
-      if (!batches.length) return console.log("（这个会话没有派过活）");
+      if (!batches.length) return console.log("(this session has never dispatched work)");
       for (const batch of batches) {
-        console.log(`${batch.id}  ${batch.title}  ${batch.doneCount}/${batch.total}${batch.failedCount ? ` · ${batch.failedCount} 未成功` : ""}  ${batch.createdAt}`);
+        console.log(`${batch.id}  ${batch.title}  ${batch.doneCount}/${batch.total}${batch.failedCount ? ` · ${batch.failedCount} unsuccessful` : ""}  ${batch.createdAt}`);
       }
       return;
     }
     case "get":
     case "show": {
-      // 没有「批次详情」路由：详情只能从发起会话那一侧取（`GET /api/peer/batches?ownerSessionId=`），
-      // 所以 `show` 要 `--owner`；缺 `--batch` 时取最近一批（和界面口径一致）。
+      // there is no "batch detail" route: details can only be fetched from the originating session side (`GET /api/peer/batches?ownerSessionId=`),
+      // so `show` needs `--owner`; without `--batch` it takes the latest batch (same rule as the UI).
       const owner = need(flags, "owner");
       const data = await call("GET", `/api/peer/batches?ownerSessionId=${encodeURIComponent(owner)}`);
       const batches = data.batches ?? [];
       const picked = batchId ? batches.find((item) => item.id === batchId) : batches.reduce((best, item) => (!best || item.createdAt > best.createdAt ? item : best), null);
-      if (!picked) throw new Error(batchId ? `这个会话下没有批次 ${batchId}` : "这个会话没有派过活");
+      if (!picked) throw new Error(batchId ? `no batch ${batchId} under this session` : "this session has never dispatched work");
       if (json) return console.log(JSON.stringify(picked, null, 2));
       return printRows(picked);
     }
@@ -157,11 +157,11 @@ async function main() {
       const data = await call("GET", `/api/peer/batches/${encodeURIComponent(batchId)}/plan`);
       if (json) return console.log(JSON.stringify(data, null, 2));
       if (flags.path === true) return console.log(data.path);
-      console.log(`（计划已落盘：${data.path}）\n`);
+      console.log(`(plan written to: ${data.path})\n`);
       return console.log(data.markdown);
     }
     case "brief": {
-      // 旧名字：简报已并入计划，等价于 plan。
+      // old name: the brief has been merged into the plan; equivalent to plan.
       const data = await call("GET", `/api/peer/batches/${encodeURIComponent(batchId)}/plan`);
       if (json) return console.log(JSON.stringify(data, null, 2));
       return console.log(data.markdown);
@@ -175,7 +175,7 @@ async function main() {
       };
       const batch = await call("POST", "/api/peer/batches", body);
       if (json) return console.log(JSON.stringify(batch, null, 2));
-      return console.log(`批次 ${batch.id}（${batch.title}）已建；共享要求版本 v${batch.specVersion}`);
+      return console.log(`batch ${batch.id} (${batch.title}) created; shared requirements version v${batch.specVersion}`);
     }
     case "add": {
       const body = {
@@ -190,7 +190,7 @@ async function main() {
       const row = await call("POST", `/api/peer/batches/${encodeURIComponent(batchId)}/tasks`, body);
       if (json) return console.log(JSON.stringify(row, null, 2));
       return console.log(
-        `${row.status === "queued" ? "已排队（等上游）" : "已派出"}：${row.title} → ${row.agent}\n任务 ${row.taskId} · 会话 ${row.peerSessionId}`,
+        `${row.status === "queued" ? "queued (waiting on upstream)" : "dispatched"}: ${row.title} → ${row.agent}\ntask ${row.taskId} · session ${row.peerSessionId}`,
       );
     }
     case "artifact": {
@@ -209,13 +209,13 @@ async function main() {
       );
       if (json) return console.log(JSON.stringify(artifact, null, 2));
       const where = artifact.path ?? artifact.url ?? artifact.messageId;
-      return console.log(`${artifact.verified ? "校验通过" : `校验未通过：${artifact.verifyNote}`} · ${where}${artifact.sha256 ? ` · sha256 ${artifact.sha256.slice(0, 12)}` : ""}`);
+      return console.log(`${artifact.verified ? "verified" : `verification failed: ${artifact.verifyNote}`} · ${where}${artifact.sha256 ? ` · sha256 ${artifact.sha256.slice(0, 12)}` : ""}`);
     }
     case "rework": {
       const body = { note: need(flags, "note"), ...(typeof flags.agent === "string" ? { agent: flags.agent } : {}) };
       const data = await call("POST", `/api/peer/batches/${encodeURIComponent(batchId)}/tasks/${encodeURIComponent(taskIdOf(flags))}/rework`, body);
       if (json) return console.log(JSON.stringify(data, null, 2));
-      return console.log(`已返工：${data.row.title} → ${data.row.agent}（连带重做：${data.redone.length ? data.redone.join("、") : "无下游"}）`);
+      return console.log(`reworked: ${data.row.title} → ${data.row.agent} (redone as well: ${data.redone.length ? data.redone.join(", ") : "no downstream"})`);
     }
     case "accept":
     case "reject":
@@ -236,10 +236,10 @@ async function main() {
     case "spec": {
       const data = await call("POST", `/api/peer/batches/${encodeURIComponent(batchId)}/spec`, typeof flags.path === "string" ? { path: flags.path } : {});
       if (json) return console.log(JSON.stringify(data, null, 2));
-      return console.log(`共享要求 → v${data.specVersion}${data.specPath ? `：${data.specPath}` : ""}`);
+      return console.log(`shared requirements → v${data.specVersion}${data.specPath ? `: ${data.specPath}` : ""}`);
     }
     default:
-      throw new Error(`未知命令：${command}（--help 看用法）`);
+      throw new Error(`unknown command: ${command} (see --help)`);
   }
 }
 

@@ -181,12 +181,12 @@ describe("gene injection", () => {
     const { agentRoot } = await shippedGene();
     const core = (await readGeneSections(agentRoot)) as string;
     const count = (needle: string): number => core.split(needle).length - 1;
-    expect(count("必须")).toBe(0);
-    // 禁止式只留一条（第 5 条「没有不许说」），其余都是正面动作。
-    expect(count("不得") + count("不许")).toBeLessThanOrEqual(1);
+    expect(count(" must ")).toBe(0);
+    // 禁止式只留一条（第 5 条 Never say…）。
+    expect(count("Never ")).toBeLessThanOrEqual(1);
     const numbered = core.split("\n").filter((l) => /^\d+ /.test(l));
     expect(numbered).toHaveLength(9);
-    for (const line of numbered) expect(line, `第 ${line.slice(0, 1)} 条不是动作句`).toMatch(/→|写|发出|读|跑|说|带|改|给|算/);
+    for (const line of numbered) expect(line, `第 ${line.slice(0, 1)} 条不是动作句`).toMatch(/→|\b\b(state|fire|output|compute|run|say|cite|switch|give|wins|read|before)\b/);
   });
 
   it("keeps every clause of the plan-and-read rules (第 1、2、3 条) inside the injected body", async () => {
@@ -197,15 +197,15 @@ describe("gene injection", () => {
     const line = (n: string): string | undefined => core.split("\n").find((l) => l.trimStart().startsWith(n + " "));
     const first = line("1");
     expect(first, "第 1 条（目标与并行）不在注入核心中").toBeTruthy();
-    for (const clause of ["改什么", "判据", "并行", "歧义先问"]) expect(first as string).toContain(clause);
+    for (const clause of ["what changes", "check command", "parallel", "ambiguity"]) expect(first as string).toContain(clause);
     const probe = line("2");
     expect(probe, "第 2 条（并批取证）不在注入核心中").toBeTruthy();
-    for (const clause of ["同批发出", "一次搜索拿全命中", "同一区间只读一次"]) expect(probe as string).toContain(clause);
+    for (const clause of ["Fire independent probes in one batch", "one search returns all hits", "read each span only once"]) expect(probe as string).toContain(clause);
     const read = line("3");
     expect(read, "第 3 条（输出规模）不在注入核心中").toBeTruthy();
-    for (const clause of ["只取片段", "统计交一条命令算完"]) expect(read as string).toContain(clause);
+    for (const clause of ["fragments", "one command"]) expect(read as string).toContain(clause);
     // 分句用「；」串，不是口号行：至少要有 2 个可执行步骤。
-    expect((probe as string).split(/[；。→]/).filter((s) => s.trim()).length).toBeGreaterThanOrEqual(3);
+    expect((probe as string).split(/[;；。→]/).filter((s) => s.trim()).length).toBeGreaterThanOrEqual(3);
   });
 
   it("keeps the reply-shape rule (第 6 条) asking for conclusion-first, no process log", async () => {
@@ -215,8 +215,8 @@ describe("gene injection", () => {
     const core = (await readGeneSections(agentRoot)) as string;
     const rule = core.split("\n").find((l) => l.trimStart().startsWith("6 "));
     expect(rule, "第 6 条（输出格式）不在注入核心中").toBeTruthy();
-    for (const clause of ["首句给结论", "分段", "结论带文件:行或命令输出"]) expect(rule as string).toContain(clause);
-    for (const gone of ["一步一验证", "最小改动", "可回退", "新建文件"]) expect(rule as string).not.toContain(gone);
+    for (const clause of ["Conclusion first", "blocks", "file:line"]) expect(rule as string).toContain(clause);
+    for (const gone of ["one-step verify", "minimal change", "reversible", "new file"]) expect(rule as string).not.toContain(gone);
   });
 
   it("钉住 2026-12-09 定稿的 9 条原文（一个字不许改）", async () => {
@@ -226,19 +226,19 @@ describe("gene injection", () => {
     const core = (await readGeneSections(agentRoot)) as string;
     const numbered = core.split("\n").filter((l) => /^\d+ /.test(l));
     expect(numbered).toEqual([
-      "1 开工一句写清改什么、判据哪条命令、哪几步并行；实质歧义先问",
-      "2 不互赖探测同批发出；一次搜索拿全命中再读；同一区间只读一次",
-      "3 输出只取片段；统计交一条命令算完",
-      "4 改完跑一次验收，通过才说完成；不逐处复验；存疑必重跑",
-      "5 说「已写入/已修改/已完成」前，确认有对应 write/edit 调用；没有不许说",
-      "6 结论带文件:行或命令输出；不确定标「未知」；首句给结论，分段",
-      "7 同一路径二次失败→换法或上报",
-      "8 重复失败/劳动、持续缺口、更好方法→改自身资产：先基线再复测，退化回滚；改 gene/agent.md 先获批",
-      "9 已有产物→直接给路径，不预读内容；自查放交付后；与验收冲突按本条",
+      "1 Before starting, state what changes, the check command, and which steps run in parallel; ask first on real ambiguity",
+      "2 Fire independent probes in one batch; one search returns all hits before reading; read each span only once",
+      "3 Output only the fragments that matter; compute statistics in one command",
+      "4 Run the check once after editing; say done only if it passes; don't re-verify every spot; rerun when in doubt",
+      "5 Never say written/edited/done without a matching write/edit call",
+      "6 Conclusion first, then blocks; cite file:line or command output; mark unknowns as unknown",
+      "7 Same path fails twice → switch approach or report",
+      "8 Repeated failure or waste, a lasting gap, or a better method → change your own assets: baseline, retest, roll back on regression; changing gene/agent.md needs approval",
+      "9 An existing artifact → give its path, don't pre-read it; self-check after delivery; if it conflicts with acceptance, this item wins",
     ]);
     // 定序与边界行也钉住：它们同样在注入体里，改动同样要人批准。
-    expect(core).toContain("定序：事实>目标>可逆>效率>形式");
-    expect(core).toContain("边界：越权、不可逆、删数据、覆盖他人未提交改动、静默重启→先问人");
+    expect(core).toContain("Order: facts > goals > reversibility > efficiency > form");
+    expect(core).toContain("Boundary: overreach, irreversible actions, deleting data, overwriting others' uncommitted changes, silent restart → ask the human first");
   });
 
   it("平台改一条公理，所有 Agent 的注入指纹都跟着变（否则运行中的会话读不到新版）", async () => {
@@ -297,9 +297,9 @@ describe("gene injection", () => {
     // 基因只发一份：前缀里不能再出现第二块（否则同一段规则每轮付两遍）。
     expect(injected.indexOf("[Self-Evolution Gene]")).toBe(injected.lastIndexOf("[Self-Evolution Gene]"));
     const core = (await readGeneSections(agentRoot)) as string;
-    expect(core).toContain("1 开工一句写清改什么、判据哪条命令、哪几步并行");
+    expect(core).toContain("1 Before starting, state what changes, the check command, and which steps run in parallel");
     // 并行判据只在一处（同一句话只在一处）。
-    expect(core.split("\n").filter((l) => l.includes("并行"))).toHaveLength(1);
+    expect(core.split("\n").filter((l) => l.includes("parallel"))).toHaveLength(1);
   });
 
   it("`genePlacement: \"head\"` 把基因放回整段前缀的最前面（A/B 对照臂用）", async () => {
@@ -335,8 +335,8 @@ describe("gene injection", () => {
     const { agentRoot: shipped } = await shippedGene();
     const core = (await readGeneSections(shipped)) as string;
     const prefix = (await geneInjected(shipped, { stable: false })) as string;
-    for (const clause of ["同批发出", "一次搜索拿全命中"]) expect(core).toContain(clause);
-    expect(prefix).toContain("同批发出");
+    for (const clause of ["Fire independent probes in one batch", "one search returns all hits"]) expect(core).toContain(clause);
+    expect(prefix).toContain("Fire independent probes in one batch");
   });
 
   it("计划与并行判据只在基因里出现一次（2026-12-08 用户要求：gene 保留，其他处去掉）", async () => {
@@ -346,7 +346,7 @@ describe("gene injection", () => {
     const core = (await readGeneSections(agentRoot)) as string;
     const rule = core.split("\n").find((line) => line.trimStart().startsWith("1 "));
     expect(rule, "基因第 1 条（目标与并行）不在注入核心中").toBeTruthy();
-    for (const clause of ["改什么", "判据", "并行"]) expect(rule as string).toContain(clause);
+    for (const clause of ["what changes", "check command", "parallel"]) expect(rule as string).toContain(clause);
     // 同一句话只在基因里一处。
     expect(core.split("\n").filter((line) => line.includes("少一轮") || line.includes("本任务硬约束") || line.includes("计划与进度"))).toHaveLength(0);
   });

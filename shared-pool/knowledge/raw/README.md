@@ -1,19 +1,19 @@
-# Raw 层规则
+# Raw Layer Rules
 
-本目录是知识库的证据层。
+This directory is the evidence layer of the knowledge base.
 
-## 规则
+## Rules
 
-1. **不可变存档**: 放入的原始资料不再修改。修正以新版本文件并存，不覆盖。
-2. **LLM 只读不改**: Agent 可以读取引用，不得编辑、重排、清洗已存档内容。
-3. **不存档不落库**: 任何知识要进入 `wiki/` 编译层之前，来源资料必须先在本目录存档。没有 raw 依据的知识页视为无来源。
-4. **查 wiki 不查 raw**: 日常查询一律走 `wiki/wiki_index.md`。raw 仅在建页溯源或 lint 校验时读取。
+1. **Immutable archive**: source material placed here is never edited. Corrections coexist as new version files; nothing is overwritten.
+2. **The LLM reads, never writes**: the Agent may read and cite archived content, but must not edit, reorder, or clean it.
+3. **No archive, no knowledge**: before any knowledge enters the `wiki/` compiled layer, its source material must already be archived here. A knowledge page without raw backing counts as unsourced.
+4. **Query wiki, not raw**: everyday lookups always go through `wiki/wiki_index.md`. raw is read only when tracing a page's source or running lint checks.
 
-## 存放什么
+## What Goes Here
 
-- 抓取的网页/文章存档
-- 调研笔记原文
-- 第三方规范、文档快照
-- 任务复盘的原始素材
+- Archived web pages / articles that were scraped
+- Original research notes
+- Third-party specs and documentation snapshots
+- Raw material from task retrospectives
 
-命名建议：`YYYY-MM-DD-<来源>-<主题>.md`
+Naming suggestion: `YYYY-MM-DD-<source>-<topic>.md`

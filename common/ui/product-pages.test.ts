@@ -7,7 +7,7 @@ import { LegalPage } from "./src/views/legal";
 import { LegalGate, declineAndExit, declineAndExitLauncher } from "./src/components/legal-gate";
 import { OnboardingCard, onboardingDone, setOnboardingDone } from "./src/components/onboarding";
 import { CrashPanel } from "./src/components/crash-panel";
-import { BUNDLED_COMPONENTS, SUPPORT_EMAIL, COMPANY_NAME, COMPANY_CREDIT_CODE, ABOUT_ENTRIES } from "./src/product-meta";
+import { BUNDLED_COMPONENTS, SUPPORT_EMAIL, COMPANY_NAME, ABOUT_ENTRIES } from "./src/product-meta";
 import { LEGAL_DOCS } from "./src/legal";
 import { setActiveLocale } from "./src/i18n";
 
@@ -41,7 +41,7 @@ describe("首启条款门（G1）", () => {
     // "出口合规"只在要点里被提一句（使用限制），它的正文不该出现在这扇门里。
     expect(html).not.toContain("出口分类提示");
     // 正文随包渲染：离线也看得到条约内容，而不是一个链接。
-    expect(html).toContain("西安文鳐知行科技有限公司");
+    expect(html).toContain(COMPANY_NAME);
   });
 
   it("默认语言英文：首启门与法务页默认英文，切换按钮两个都摆着", () => {
@@ -137,11 +137,10 @@ describe("关于页（G2）", () => {
     expect(html).toContain("©");
   });
 
-  it("只写公司名，不摆统一社会信用代码（那是条款页的事）", () => {
-    expect(html).not.toContain(COMPANY_CREDIT_CODE);
-    // 合规门页脚该有的还在。
+  it("关于页与条款门都不出现公司注册信息，主体写 contributors", () => {
+    expect(html).not.toContain("统一社会信用代码");
     const gate = renderToStaticMarkup(createElement(LegalGate, { pending: ["terms"], onAccept: () => undefined }));
-    expect(gate).toContain(COMPANY_CREDIT_CODE);
+    expect(gate).toContain(COMPANY_NAME);
   });
 
   it("7 个入口（帮助不在其中：关于是叶子页，不再指回帮助）", () => {

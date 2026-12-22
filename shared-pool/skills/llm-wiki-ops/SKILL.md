@@ -2,109 +2,109 @@
 name: llm-wiki-ops
 version: 2.1.0
 category: meta
-description: 管 Agent 自己的知识库（knowledge/）：查、入库、整理、判冲突、标过期。写明两套并存约定（结构化 yaml 与散文 md）、索引怎么记、检索的固定顺序（索引 → 命中页 → 页里指到的源码行）、什么该进记忆而不是知识。当用户说「把这个记进知识库」「以前那份资料在哪」「两条资料打架了」「知识库整理一下」时用本技能。
+description: Manage an Agent's own knowledge base (knowledge/): look things up, add entries, curate, detect conflicts, mark entries stale. Covers the two coexisting conventions (structured yaml and prose md), how the index records things, the fixed lookup order (index → matching page → the source lines the page points at), and what belongs in Memory rather than Knowledge. Use this Skill when the user says "add this to the knowledge base", "where is that document from before", "these two sources contradict each other", or "tidy up the knowledge base".
 inputs:
-  - 要查的问题 / 要入库的资料（原文出处必须能给出：URL、文件、命令输出）
-  - 目标 Agent 工作区（缺省 = 自己）
+  - The question to look up / the material to file (its original source must be citable: a URL, a file, a command output)
+  - The target Agent workspace (default = yourself)
 outputs:
-  - 一篇带出处与时间的 wiki 文档（按主题落目录），或一次明确的「不入库」判定
-  - 索引一行 + 变更记录一行
+  - A wiki document with its source and date (filed by topic), or an explicit "not filed" decision
+  - One index line + one changelog line
 dependencies:
-  - knowledge/wiki/（结论）、knowledge/raw/（原文与溯源）
-  - knowledge/wiki/wiki_index.md（索引）、knowledge/wiki/log.md（记账）
+  - knowledge/wiki/ (conclusions), knowledge/raw/ (originals and provenance)
+  - knowledge/wiki/wiki_index.md (index), knowledge/wiki/log.md (ledger)
 next_skills:
   - self-learn
   - self-audit
 ---
 
-# Knowledge Ops（knowledge/ 的查、入、整、判）
+# Knowledge Ops (look up, file, curate, judge in knowledge/)
 
-## 0. 三句话
+## 0. Three Sentences
 
-- **索引只当指针，而且要写「问什么时读它」**——不写触发条件的索引没人会用。
-- **页要说清「凭什么为真」**（`文件:行` / URL / 命令），并且至少连 3 条相关页——不然就是孤岛。
-- **检索顺序是固定的**：索引 → 命中页 → 页里指到的源码行；直接 `rg` 全仓是兜底，不是首选。
+- **The index is only a pointer, and it must say "read me when you ask <what>"** — an index line without a trigger condition is an index nobody uses.
+- **A page must say why it is true** (`file:line` / URL / command), and link at least 3 related pages — otherwise it is an island.
+- **The lookup order is fixed**: index → matching page → the source lines the page points at; grepping the whole repo with `rg` is the fallback, not the first choice.
 
-## 1. 先知道平台读的是什么
+## 1. First Know What the Platform Reads
 
-Agent 的知识库在 `knowledge/` 下，**两套约定并存，平台都读**：
+An Agent's knowledge base lives under `knowledge/`, and **two conventions coexist — the platform reads both**:
 
 ```text
-knowledge/wiki/<uuid>.yaml   平台自己写的结构化条目（id / title / statement / evidence）
-knowledge/**/*.md            元智能体技能教 Agent 写的文档（按主题分目录的散文，没有 frontmatter）
+knowledge/wiki/<uuid>.yaml   structured entries the platform itself writes (id / title / statement / evidence)
+knowledge/**/*.md            documents the Meta-Agent's Skills teach Agents to write (prose filed by topic, no frontmatter)
 ```
 
-散文文档没有 `id` / `title` 时，平台按「一级标题 → 标题、第一段 → 结论、相对路径 → id」投影成一条知识，并标 `kind: "doc"`。
-**含义**：目录结构就是你的索引，一级标题就是条目标题——这两样乱写，知识就等于不存在。
+When a prose document has no `id` / `title`, the platform projects it into a knowledge entry by "H1 → title, first paragraph → statement, relative path → id" and marks it `kind: "doc"`.
+**What this means**: the directory structure is your index and the H1 is the entry title — get those two wrong and the knowledge effectively does not exist.
 
-## 2. 查询（固定顺序：索引 → 命中页 → 页里的 `文件:行`，最后才全仓 grep）
+## 2. Lookup (fixed order: index → matching page → the `file:line` in the page, and only then a whole-repo grep)
 
 ```sh
 cd "$AG"
-grep -n "<关键词>" knowledge/wiki/wiki_index.md          # 1. 索引：这一条存不存在、该读哪一页
-grep -rln "<关键词>" knowledge/wiki | head              # 2. 索引没命中才按文件找
-sed -n '1,60p' <命中的文件>                              # 3. 读页面里的结论 + 它给的 文件:行
-sed -n '<行起>,<行止>p' <页面里指到的源码文件>            # 4. 落到源码那一行才算查到（别再 rg 全仓猜）
-grep -rn "<同一事实>" knowledge/raw | head              # 5. 有疑问才回 raw 看原始资料原话
+grep -n "<keyword>" knowledge/wiki/wiki_index.md          # 1. index: does this entry exist, which page should I read
+grep -rln "<keyword>" knowledge/wiki | head              # 2. only when the index misses, search by file
+sed -n '1,60p' <matched file>                            # 3. read the conclusion in the page + the file:line it gives
+sed -n '<start-line>,<end-line>p' <source file the page points at>   # 4. reaching that source line is what counts as found (don't rg the whole repo on a guess)
+grep -rn "<same fact>" knowledge/raw | head              # 5. only when in doubt, go back to raw for the original wording
 ```
 
-**为什么固定这个顺序**：索引不写「什么时候该读它」、页面又不给 `文件:行`，结果必然是每次都直接 `rg` 全仓——知识页等于不存在。地图要能走通，靠的就是「索引带触发条件 + 页面指到源码行」这两段。
+**Why this fixed order**: the index does not say "when to read it" and the page gives no `file:line`, so every lookup ends up grepping the whole repo with `rg` directly — the knowledge page might as well not exist. A map you can walk is exactly those two pieces: "index carries the trigger condition + page points at the source line".
 
-**判据**：索引里没有、只有正文里有的知识，等于查不到。查到结论必须能顺着第 3、4 步落到源码/原文，否则标「未溯源」。
+**Criterion**: knowledge that lives only in the body and not in the index cannot be found. A conclusion you look up must be traceable through steps 3 and 4 down to the source/original, otherwise mark it "unsourced".
 
-**预算**：定位一个问题 ≤5 次工具调用（1 次索引 + ≤3 次读页/读行 + 1 次补查）；超了就换关键词或换词根，不加同类 grep 试运气。
+**Budget**: locating one question takes ≤5 tool calls (1 index + ≤3 page/line reads + 1 extra check); past that, change the keyword or the word root — don't add more of the same grep and hope for luck.
 
-## 3. 入库（三步，缺一步都不算入库）
+## 3. Filing (three steps; skip one and it is not filed)
 
-1. **原文进 `knowledge/raw/`**：能贴原文就贴原文；不能贴就写清出处（URL + 抓取时间 + 用了哪条命令）。
-2. **结论进 `knowledge/wiki/<主题>/`**：一篇只回答一个问题；开头写清结论，随后写依据与边界；末尾写**出处与时间**。正文必须至少有一处 `文件:行`（或 URL+日期 / 可复跑命令），否则它只是笔记不是知识；页尾必写 `## 相关` 至少 3 条——每条写「要干什么时 → 去哪页」，不是干巴巴列链接。
-3. **索引与记账各加一行**：
+1. **The original goes into `knowledge/raw/`**: paste the original text when you can; when you cannot, write the source clearly (URL + fetch time + which command you used).
+2. **The conclusion goes into `knowledge/wiki/<topic>/`**: one document answers one question; open with the conclusion, then the basis and its limits; put the **source and date** at the end. The body must contain at least one `file:line` (or a URL + date / a rerunnable command), otherwise it is a note and not knowledge; the end of the page must have `## Related` with at least 3 entries — each written as "when you need to do X → go to that page", not a dry list of links.
+3. **Add one line each to the index and the ledger**:
 
 ```sh
-# wiki_index.md：- 要问「<什么>」时 → <结论一句（带日期）> → [标题](路径)
-# log.md：       <日期> <动作：新增/修订/废弃> <标题> <为什么>
+# wiki_index.md: - when you ask "<what>" → <one-line conclusion (with date)> → [title](path)
+# log.md:        <date> <action: added/revised/deprecated> <title> <why>
 ```
 
-## 4. 判断（三条真实分支）
+## 4. Judgment (three real branches)
 
 ```text
-用户相关的事实、偏好、约定            → 写 memory/，不进 knowledge（knowledge 是给任务复用的知识）
-能被别的任务复用的技术事实、平台行为   → knowledge/wiki
-只是一次性过程记录、结论还没有          → knowledge/raw 或 experience/，别硬写成知识
+Facts, preferences, agreements that concern the user          → write memory/, not knowledge (knowledge is reusable across tasks)
+Technical facts or platform behavior reusable by other tasks → knowledge/wiki
+A one-off process record whose conclusion is not settled yet  → knowledge/raw or experience/, don't force it into knowledge
 ```
 
-**冲突处理**：两条资料打架时不允许静默覆盖——
-- 都可信但口径不同（版本、环境不同）→ 两说并存，各自标适用范围；
-- 明显一条过时 → 旧条目标 `status: stale` 并写明被哪条取代，保留原文以便回溯；
-- 无法判断 → 标 `unresolved`，把两份证据都留下，别猜。
+**Conflict handling**: when two sources contradict each other, silent overwriting is not allowed —
+- both are credible but worded differently (different versions or environments) → keep both, each with its scope of applicability;
+- one is clearly stale → mark the old entry `status: stale`, say which entry supersedes it, and keep the original for traceability;
+- you cannot tell → mark `unresolved`, keep both pieces of evidence, don't guess.
 
-## 5. 整理（定期，别频繁）
+## 5. Curating (periodically, not often)
 
 ```sh
-ls knowledge/wiki/*/ | head -30       # 主题是不是太碎（一篇一个目录 = 太碎）
-grep -L "出处\|来源\|http" knowledge/wiki/*/*.md | head   # 没写出处的条目
+ls knowledge/wiki/*/ | head -30       # is the topic split too fine (one document per directory = too fine)
+grep -L "出处\|来源\|http" knowledge/wiki/*/*.md | head   # entries with no source written down
 ```
 
-- 同一主题散落三篇以上 → 合并成一篇，旧文在 `log.md` 记一笔去哪了。
-- 结论被证伪 → 改成 `stale` 或直接修正，别留两份互相矛盾的正文。
-- 合并/改写属于资产变更，走 `self-maintain` 的 learn 侧，不要顺手大改。
+- Three or more documents scattered around the same topic → merge them into one, and record in `log.md` where the old ones went.
+- A conclusion was refuted → mark it `stale` or just correct it; don't leave two contradictory bodies of text.
+- Merging and rewriting are asset changes: go through the learn side of `self-maintain`; do not turn them into a big drive-by rewrite.
 
-## 6. 验收
+## 6. Acceptance
 
-- 抽查任意一条：能从 `wiki_index.md`（按「问什么时读它」）找到它，再从它末尾的出处回到 `raw/` 原文或源码行。
-- 新增条目在 `log.md` 有一行，且日期与内容是本次的。
-- 没有把用户偏好写进 `knowledge/`（那属于 `memory/`）。
+- Spot-check any entry: you can find it from `wiki_index.md` (by "read me when you ask <what>"), and from the source at its end you can get back to the original in `raw/` or to the source line.
+- The new entry has a line in `log.md`, and its date and content are from this round.
+- No user preferences were written into `knowledge/` (those belong in `memory/`).
 
-## 7. 已知坑
+## 7. Known Traps
 
-- 索引写成「标题 + 一句话」而不写「问什么时读它」→ 检索时永远不会先看索引，直接全仓 grep 去了。
-- 页面不给 `文件:行` → 结论无法复核，下次还得重新查一遍源码。
-- 多写者同写一页（多个 Agent 共用一份目录）→ 互相覆盖且无提示；一页只能有一个写者，引用原文而不是改写别人的页。
-- 只写结论不写出处 → 下次没人敢用，等于没写。
-- 用 `wiki_index.md` 当正文 → 索引膨胀后没人读；索引只留一行。
-- 拿 `raw/` 直接当结论 → raw 是证据不是结论，口径未定的原始资料会误导后续任务。
+- Writing the index as "title + one sentence" without "read me when you ask <what>" → lookups never check the index first and go straight to a whole-repo grep.
+- A page that gives no `file:line` → the conclusion cannot be re-checked, and next time the source has to be searched all over again.
+- Several writers writing the same page (several Agents sharing one directory) → they overwrite each other with no warning; one page gets one writer — quote the original instead of rewriting someone else's page.
+- Writing only the conclusion and no source → nobody dares use it next time, so it might as well not exist.
+- Using `wiki_index.md` as body text → once the index bloats nobody reads it; keep the index to one line per entry.
+- Taking `raw/` as the conclusion → raw is evidence, not a conclusion; unresolved raw material misleads later tasks.
 
 ## 8. Evolution
 
-- 2026-11-12：**2.1.0** 按 Claude wiki 实测（跨文档合并类问题 87% vs 73%，每题省约 2 万 token；`knowledge/wiki/platform/agent-memory-design.md`）定三条硬要求：索引每行写「问什么时读它」、正文必须有 `文件:行`、页尾必须有 3 条互链；§2 检索顺序固定为「索引 → 命中页 → 源码行」，全仓 grep 降为兜底，并给出 ≤5 次调用的定位预算。
-- 2026-11-07：**2.0.0** 合并两套并存约定（结构化 yaml 与散文 md）与入库三步。
+- 2026-11-12: **2.1.0** based on the Claude wiki measurements (cross-document merge questions 87% vs 73%, saving about 20k tokens per question; `knowledge/wiki/platform/agent-memory-design.md`), three hard requirements were set: every index line says "read me when you ask <what>", the body must carry a `file:line`, and the page tail must have 3 cross-links; §2 fixes the lookup order at "index → matching page → source line", demotes whole-repo grep to a fallback, and sets a budget of ≤5 tool calls to locate something.
+- 2026-11-07: **2.0.0** merged the two coexisting conventions (structured yaml and prose md) and the three filing steps.

@@ -2,12 +2,12 @@
 name: plan
 version: 2.2.1
 category: meta
-description: 将 Goal 和根因诊断转化为最小、可执行、可验证的 Agent 修改计划。
+description: Turn the Goal and the root-cause diagnosis into the smallest executable, verifiable Agent change plan.
 ---
 
 # Plan
 
-Plan 不是任务清单，而是一个可验证的改变假设：**改什么、为什么改、预期改善什么、如何证明。**
+Plan is not a task list; it is a verifiable change hypothesis: **what changes, why it changes, what improvement is expected, and how to prove it.**
 
 ```text
 Goal + Diagnosis
@@ -25,26 +25,26 @@ Verification Method
 Plan
 ```
 
-## 每个 Change 必须说明
+## Every Change Must State
 
-- `type`：agent | skill | knowledge | workflow
-- `target`：资产相对于对应目录的名称；不要重复写 `skills/`、`knowledge/`、`workflows/` 前缀。`agent` 类型固定为 `agent.md`
-- `action`：create | modify | retire
-- `reason`：为什么需要改变
-- `expected_improvement`：预期改善什么
-- `verification`：如何证明改变有效
+- `type`: agent | skill | knowledge | workflow
+- `target`: the asset's name relative to its directory; do not repeat the `skills/`, `knowledge/`, `workflows/` prefix. The `agent` type is always `agent.md`
+- `action`: create | modify | retire
+- `reason`: why the change is needed
+- `expected_improvement`: what is expected to improve
+- `verification`: how to prove the change works
 
-## 规则
+## Rules
 
-1. 只解决已诊断的问题，不顺手重构。
-2. 遵循最小修改原则：能修改现有资产就不要新增，能新增 Skill 就不要改 Workflow。
-3. 明确允许修改的资产；Build 不得越过此边界。
-4. 每个修改必须对应至少一个成功标准和验证证据。
-5. 明确风险和可能回归；没有验证方法的修改不得进入 Build。
-6. Evolution 中必须形成可比较的 Candidate；不得把“完成修改”当成“能力提升”。
-7. `steps` 描述实施顺序；`steps[].changes` 必须是完整的 Change 对象数组，不使用数字索引。
-8. `risks` 与 `rollback` 属于整个 Plan，不要重复塞进每个 Change。
-9. **身份本身也是资产**：当 Goal 涉及本 Agent 的定位／领域／身份——包括新建后「把自己建设成 X 领域 Agent」——`changes` 必须包含一条 `type: agent / target: agent.md`，把 Identity 从继承来的通用写法改成该领域写法。只改 Identity 段，保留 Self-Evolution 段与其余结构。Goal 与身份无关时不要无脑加这条。
+1. Solve only the diagnosed problem; no drive-by refactoring.
+2. Follow the minimal-change principle: modify existing assets rather than adding new ones; add a Skill rather than change a Workflow.
+3. State explicitly which assets may be modified; Build must not cross this boundary.
+4. Every change must map to at least one success criterion and piece of verification evidence.
+5. State the risks and possible regressions; a change without a verification method must not enter Build.
+6. In Evolution, produce a comparable Candidate; do not treat "the change is done" as "the capability improved".
+7. `steps` describes the implementation order; `steps[].changes` must be an array of complete Change objects, not numeric indexes.
+8. `risks` and `rollback` belong to the whole Plan; do not repeat them inside every Change.
+9. **Identity is itself an asset**: when the Goal concerns this Agent's positioning / domain / identity — including "build yourself into a <domain> Agent" after creation — `changes` must contain an entry with `type: agent / target: agent.md` that rewrites Identity from the inherited generic wording into the domain wording. Change only the Identity section; keep the Self-Evolution section and the rest of the structure. When the Goal has nothing to do with identity, do not add this entry reflexively.
 
 ## Output
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""收集最近 N 小时所有 agent 的会话/任务素材，压成一份精简素材文件，供 LLM 提炼改进点。
+"""Collect session/task material from every agent over the last N hours and squeeze it into one compact material file for an LLM to distill improvements from.
 
-用法: python3 collect_daily_scan.py [输出路径] [小时数]
-默认输出 /tmp/proto-daily-scan.md，窗口 24h。
+Usage: python3 collect_daily_scan.py [output path] [hours]
+Default output /tmp/daily-scan.md, window 24h.
 """
 import json
 import re
@@ -12,11 +12,11 @@ from datetime import datetime
 from pathlib import Path
 
 AGENTS = Path.home() / '.cyber-agents' / 'agents'
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else '/tmp/proto-daily-scan.md')
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else '/tmp/daily-scan.md')
 HOURS = int(sys.argv[2]) if len(sys.argv) > 2 else 24
 CUTOFF = time.time() - HOURS * 3600
-MAX_BYTES = 150_000          # 素材总上限，保证可被一次读入
-PER_SESSION_USER = 2         # 每会话最多取几条用户消息
+MAX_BYTES = 150_000          # total material cap, so it can be read in one pass
+PER_SESSION_USER = 2         # how many user messages to take per session at most
 SIGNAL = re.compile(r'失败|报错|错误|不对|错了|重来|超时|无法|不能|纠正|不应该|应该|漏|忘了|bug|failed|error|timeout', re.I)
 
 
@@ -61,11 +61,11 @@ def parse(path):
 
 
 def main():
-    lines = [f'# 扫描窗口：最近 {HOURS}h（截至 {datetime.now():%Y-%m-%d %H:%M}）', '']
+    lines = [f'# Scan window: last {HOURS}h (as of {datetime.now():%Y-%m-%d %H:%M})', '']
     size = 0
     total_sessions, total_tasks = 0, 0
     if not AGENTS.is_dir():
-        lines.append(f'!! agent 目录不存在: {AGENTS}')
+        lines.append(f'!! agent directory does not exist: {AGENTS}')
     for adir in sorted(AGENTS.iterdir()):
         if not adir.is_dir():
             continue
@@ -95,11 +95,11 @@ def main():
             continue
         total_sessions += len(rows)
         total_tasks += len(tasks)
-        lines.append(f'## {adir.name} — 会话 {len(rows)} · 任务 {len(tasks)}')
+        lines.append(f'## {adir.name} — sessions {len(rows)} · tasks {len(tasks)}')
         if tasks:
-            lines.append(f'  任务文件变更: {", ".join(tasks[:6])}')
+            lines.append(f'  task files changed: {", ".join(tasks[:6])}')
         for r in rows:
-            lines.append(f'- [{r["id"]}] {r["ts"][:16]} · {r["status"]} · {r["msgs"]}条')
+            lines.append(f'- [{r["id"]}] {r["ts"][:16]} · {r["status"]} · {r["msgs"]} msgs')
             for u in r['users']:
                 lines.append(f'  U: {u}')
             if r['asst']:
@@ -109,9 +109,9 @@ def main():
         lines.append('')
         size = len('\n'.join(lines))
         if size > MAX_BYTES:
-            lines.append('（素材达到上限，后续 agent 省略）')
+            lines.append('(material cap reached, later agents omitted)')
             break
-    head = f'会话 {total_sessions} 个 · 任务变更 {total_tasks} 个'
+    head = f'Sessions {total_sessions} · task changes {total_tasks}'
     lines.insert(1, head)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text('\n'.join(lines), encoding='utf-8')

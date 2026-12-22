@@ -1,33 +1,33 @@
-# 学习证据（Learning Evidence）
+# Learning Evidence
 
-这里记录“知识被使用后是否真的有效”。
+Records whether knowledge actually holds up once it has been used.
 
-## 核心原则
+## Core Principle
 
-> 知识被写入 Wiki ≠ Agent 学会了；只有经过任务应用并观察 outcome，知识才获得有效性证据。
+> Knowledge written into the Wiki ≠ the Agent has learned it; knowledge only earns validity evidence after it is applied in a task and its outcome is observed.
 
-## 条目格式
+## Entry Format
 
 ```yaml
 ## LEARN-XXX
-knowledge_id: <Knowledge 标识>
-task_id: <TASK 编号>
+knowledge_id: <Knowledge identifier>
+task_id: <TASK id>
 trigger: self-learn | user-correction | audit
-claim: <被应用的知识断言>
-application: <本次任务如何使用>
-baseline: <基线>
+claim: <the knowledge claim being applied>
+application: <how this task used it>
+baseline: <baseline>
 outcome:
   status: success | partial | failure | unknown
-  evidence: <任务产物/Gate/测试/用户反馈>
-correction: <如果失败，实际应如何修正>
+  evidence: <task artifact / Gate / test / user feedback>
+correction: <if it failed, what the correction should actually be>
 confidence_delta: + | 0 | -
 next_action: reinforce | revalidate | revise | deprecate | research
 ```
 
-## 证据规则
+## Evidence Rules
 
-1. 必须关联真实 TASK。
-2. `unknown` 不得计入“知识有效”统计。
-3. 同一知识连续失败时降低 confidence，并触发 revalidate / revise。
-4. 新知识首次使用只能视为 candidate；经过有效验证后才能进入 validated。
-5. 记录与任务上下文有关的适用条件。
+1. It must be tied to a real TASK.
+2. `unknown` must not be counted toward "knowledge valid" statistics.
+3. When the same knowledge fails repeatedly, lower its confidence and trigger revalidate / revise.
+4. A new knowledge item's first use counts only as candidate; it may enter validated only after effective validation.
+5. Record the applicability conditions tied to the task context.

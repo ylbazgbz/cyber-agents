@@ -1,61 +1,62 @@
 #!/usr/bin/env node
-// dispatch-agent —— 与其他已注册 Agent 点对点通信（走平台本机 HTTP）。
+// dispatch-agent — point-to-point messaging with other registered Agents (over the platform's local HTTP).
 //
-// 为什么是 Node 而不是 bash：技能要给 **Linux 的 dev 运行态** 和 **Windows 的桌面版** 同时用。
-// 旧版 dispatch.sh 依赖 `python3`（做 JSON 解析/转义）——Git Bash 里没有，Windows 直接不能用；
-// 而两边都保证有 node（平台把当前 node 的目录注入了 Agent shell 的 PATH，见 server/platform.ts）。
-// 所以这里只用 Node 内置模块，零第三方依赖。
+// Why Node and not bash: the Skill has to work on **the Linux dev runtime** and **the Windows desktop build** at once.
+// The old dispatch.sh depended on `python3` (for JSON parsing/escaping) — not available in Git Bash, so Windows couldn't use it at all;
+// while node is guaranteed on both (the platform injects the directory of the current node into the Agent shell's PATH, see server/platform.ts).
+// So this uses Node built-ins only, zero third-party dependencies.
 //
-// 用法:
+// Usage:
 //   dispatch.mjs --list [--port P]
 //   dispatch.mjs <agent> "<prompt>" [--timeout N] [--port P] [--json] [--abort-on-timeout]
-//   dispatch.mjs <agent> --prompt-file <路径> [选项]   # 正文从文件读（正文含换行/引号时用这条）
-//   dispatch.mjs --session <id> "<prompt>" [选项]      # 在已有会话上续聊（多轮）
+//   dispatch.mjs <agent> --prompt-file <path> [options]   # body read from a file (use this when the body has newlines/quotes)
+//   dispatch.mjs --session <id> "<prompt>" [options]      # continue an existing session (multiple rounds)
 //
-// 为什么有 --prompt-file：正文一旦拼进命令行，就得赌调用方 shell 的引号与换行规则。
-// Windows 的 cmd 把换行当命令分隔符、不认 POSIX 单引号——2026-11-10 平台派活就是这么连续失败 191 次的。
-// 正文落盘、命令行只传路径，两边完全同形。
+// Why --prompt-file exists: once the body is spliced into a command line you are betting on the caller shell's quoting and newline rules.
+// Windows cmd treats a newline as a command separator and does not understand POSIX single quotes — that is exactly how platform delegations failed 191 times in a row on 2026-11-10.
+// Write the body to disk and pass only the path: identical on both sides.
 //
-// 原理: POST /api/sessions → POST /api/sessions/:id/messages
-//       → 轮询 GET /api/sessions/:id 直到 executionStatus 不再是 running。
-// 约定: session 与状态打到 stderr；回复正文只打到 stdout（便于被直接引用）。
+// How: POST /api/sessions → POST /api/sessions/:id/messages
+//       → poll GET /api/sessions/:id until executionStatus is no longer running.
+// Convention: session and state go to stderr; the reply body goes to stdout only (so it can be quoted directly).
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const HELP = `用法:
+const HELP = `Usage:
   dispatch.mjs --list
   dispatch.mjs <agent> "<prompt>" [--timeout N] [--port P] [--json] [--abort-on-timeout]
-  dispatch.mjs <agent> --prompt-file <路径> [选项]
-  dispatch.mjs --session <id> "<prompt>" [选项]
-  dispatch.mjs --session <id> --prompt-file <路径> [选项]
-  dispatch.mjs --a2a <url> "<prompt>" [--timeout N] [--json]   # 调外部 A2A Agent（跨平台/跨机器）
-  dispatch.mjs --a2a-card <url> [--json]                        # 只看外部 Agent 的 Agent Card
-选项:
-  --list               列出本平台可用 Agent（名 + 描述 + 是否锁定）
-  --session <id>       在已有会话上续聊（多轮沟通）
-  --a2a <url>          调外部 A2A Agent（url = 站点根或 agent-card.json）
-  --a2a-card <url>     拉取并打印外部 Agent 的 Agent Card
-  --prompt-file <路径> 从文件读正文（UTF-8；正文含换行/引号时用它，代替命令行里的 "<prompt>"）
-  --timeout <秒>       等待完成的秒数（默认 1800）
-  --port <端口>        平台端口（默认读 CYBER_AGENTS_API_BASE / listen.json，否则 8091）
-  --json               stdout 输出结构化 JSON
-  --abort-on-timeout   超时后请求中止目标执行
+  dispatch.mjs <agent> --prompt-file <path> [options]
+  dispatch.mjs --session <id> "<prompt>" [options]
+  dispatch.mjs --session <id> --prompt-file <path> [options]
+  dispatch.mjs --a2a <url> "<prompt>" [--timeout N] [--json]   # call an external A2A Agent (cross-platform / cross-machine)
+  dispatch.mjs --a2a-card <url> [--json]                        # just look at an external Agent's Agent Card
+Options:
+  --list               list the Agents available on this platform (name + description + locked or not)
+  --session <id>       continue an existing session (multi-round conversation)
+  --a2a <url>          call an external A2A Agent (url = site root or agent-card.json)
+  --a2a-card <url>     fetch and print an external Agent's Agent Card
+  --prompt-file <path> read the body from a file (UTF-8; use it instead of "<prompt>" when the body has newlines/quotes)
+  --timeout <seconds>  seconds to wait for completion (default 1800)
+  --port <port>        platform port (default reads CYBER_AGENTS_API_BASE / listen.json, else 8091)
+  --json               print structured JSON on stdout
+  --abort-on-timeout   request the target to abort when the wait times out
 
-退出码：0 成功 · 1 失败/未能完成 · 3 等待超时（目标可能仍在运行）
-  -h, --help           显示帮助`;
+Exit codes: 0 success · 1 failed/incomplete · 3 wait timed out (the target may still be running)
+  -h, --help           show this help`;
 
 /**
- * 读 `--prompt-file` 的正文。
+ * Read the body from `--prompt-file`.
  *
- * 失败必须**明确报错并退出**：读不到文件却当成空正文发出去，目标 Agent 会收到一条空消息、
- * 平台记录一次「已完成」，看起来像成功了——比直接失败难查得多。
+ * A failure must **report the error and exit**: sending an unreadable file as an empty body would
+ * deliver an empty message to the target Agent while the platform records one "completed" run —
+ * it would look like a success, which is much harder to trace than a plain failure.
  */
 function readPromptFile(file) {
   try {
     return readFileSync(file, "utf8");
   } catch (error) {
-    process.stderr.write(`读不到 --prompt-file：${file}（${error?.code ?? error?.message ?? error}）\n`);
+    process.stderr.write(`Cannot read --prompt-file: ${file} (${error?.code ?? error?.message ?? error})\n`);
     process.exit(2);
   }
 }
@@ -74,7 +75,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const value = (name) => {
-      if (i + 1 >= argv.length) { process.stderr.write(`缺少 ${name} 的值\n`); usage(); }
+      if (i + 1 >= argv.length) { process.stderr.write(`Missing value for ${name}\n`); usage(); }
       return argv[++i];
     };
     if (a === "--list") opts.mode = "list";
@@ -88,14 +89,14 @@ function parseArgs(argv) {
     else if (a === "--abort-on-timeout") opts.abortOnTimeout = true;
     else if (a === "-h" || a === "--help") usage(0);
     else if (a === "--") opts.positionals.push(...argv.slice(i + 1)), (i = argv.length);
-    else if (a.startsWith("-") && a !== "-") { process.stderr.write(`未知参数: ${a}\n`); usage(); }
+    else if (a.startsWith("-") && a !== "-") { process.stderr.write(`Unknown argument: ${a}\n`); usage(); }
     else opts.positionals.push(a);
   }
-  if (!Number.isFinite(opts.timeout) || opts.timeout <= 0) { process.stderr.write("--timeout 必须是正数\n"); usage(); }
+  if (!Number.isFinite(opts.timeout) || opts.timeout <= 0) { process.stderr.write("--timeout must be a positive number\n"); usage(); }
   return opts;
 }
 
-/** 平台数据根：CYBER_AGENTS_DATA > CYBER_AGENTS_HOME > 各平台默认（与 server/data-home.ts 对齐）。 */
+/** Platform data root: CYBER_AGENTS_DATA > CYBER_AGENTS_HOME > each platform's default (aligned with server/data-home.ts). */
 function dataRootCandidates() {
   const out = [];
   if (process.env.CYBER_AGENTS_DATA) out.push(process.env.CYBER_AGENTS_DATA);
@@ -106,7 +107,7 @@ function dataRootCandidates() {
   return out;
 }
 
-/** 解析平台 base URL：--port > CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > listen.json > 8091。 */
+/** Resolve the platform base URL: --port > CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > listen.json > 8091. */
 function resolveBase(explicitPort) {
   if (explicitPort) return `http://127.0.0.1:${explicitPort}`;
   const apiBase = process.env.CYBER_AGENTS_API_BASE?.trim();
@@ -115,7 +116,7 @@ function resolveBase(explicitPort) {
     try {
       const info = JSON.parse(readFileSync(path.join(root, "runtime", "listen.json"), "utf8"));
       if (info?.port) return `http://127.0.0.1:${info.port}`;
-    } catch { /* 下一个候选 */ }
+    } catch { /* next candidate */ }
   }
   return "http://127.0.0.1:8091";
 }
@@ -132,19 +133,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errText = (body) => (typeof body === "string" ? body : JSON.stringify(body ?? ""));
 
 /**
- * 用显示名派发时的提醒：服务端会把唯一的显示名解析回身份名（`agents.load()`），所以正常情况下
- * 派发是通的；这里只在「撞了多个显示名」或老服务端上给一句该怎么办，绝不自己替换名字。
+ * Hint when dispatching with a display name: the server resolves a unique display name back to the
+ * identity name (`agents.load()`), so dispatch normally just works; here we only say what to do when
+ * several display names collide or on an older server, and never substitute the name ourselves.
  */
 async function displayNameHint(base, agent) {
   if (!agent) return "";
   const { status, body } = await request(`${base}/api/agents`).catch(() => ({ status: 0, body: null }));
   if (status !== 200) return "";
-  // 比较口径与服务端一致：NFKC 归一 + 去不可见字符 + 去空白 + 大小写不敏感。
+  // Same comparison basis as the server: NFKC normalize + strip invisible chars + trim + case-insensitive.
   const key = (value) => String(value ?? "").normalize("NFKC").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, "").trim().toLowerCase();
   const wanted = key(agent);
   const hit = (body?.data ?? []).filter((item) => key(item.displayName) === wanted);
-  if (hit.length === 1) return `\n提示：「${agent}」是显示名，身份名是「${hit[0].name}」（两者都可用，身份名最稳）。`;
-  if (hit.length > 1) return `\n提示：「${agent}」是多台智能体的显示名（${hit.map((item) => item.name).join("、")}），请用身份名。`;
+  if (hit.length === 1) return `\nHint: "${agent}" is a display name; the identity name is "${hit[0].name}" (both work, the identity name is the safest).`;
+  if (hit.length > 1) return `\nHint: "${agent}" is the display name of several Agents (${hit.map((item) => item.name).join(", ")}); use the identity name.`;
   return "";
 }
 
@@ -153,43 +155,43 @@ async function main() {
   const base = resolveBase(opts.port);
 
   if (opts.mode === "list") {
-    if (opts.positionals.length) { process.stderr.write("--list 不接受位置参数\n"); usage(); }
+    if (opts.positionals.length) { process.stderr.write("--list takes no positional arguments\n"); usage(); }
     const { status, body } = await request(`${base}/api/agents`).catch((e) => ({ status: 0, body: e.message }));
-    if (status !== 200) { process.stderr.write(`✗ 无法连接平台 ${base}（${status}）：${errText(body)}\n`); process.exit(1); }
+    if (status !== 200) { process.stderr.write(`✗ Cannot reach the platform ${base} (${status}): ${errText(body)}\n`); process.exit(1); }
     for (const a of body?.data ?? []) {
-      // 括号里是给人看的显示名（存在 Agent 自己的 manifest 里）；派发只用前面的身份名。
-      const display = a.displayName && a.displayName !== a.name ? `（${a.displayName}）` : "";
-      process.stdout.write(`- ${a.name ?? ""}${display}${a.locked ? " [已锁定]" : ""}  ${a.description ?? ""}\n`);
+      // What is in parentheses is the display name for humans (stored in the Agent's own manifest); dispatch uses the identity name in front.
+      const display = a.displayName && a.displayName !== a.name ? ` (${a.displayName})` : "";
+      process.stdout.write(`- ${a.name ?? ""}${display}${a.locked ? " [locked]" : ""}  ${a.description ?? ""}\n`);
     }
-    process.stderr.write("提示：括号里是显示名（给人看的）。派发写身份名最稳；写显示名在唯一命中时也能派到。\n");
+    process.stderr.write("Hint: what is in parentheses is the display name (for humans). Dispatching with the identity name is safest; a display name also dispatches when it matches exactly one Agent.\n");
     return;
   }
 
-  // 外部 A2A Agent：发现卡片 / 发消息。真正调用在平台侧完成（/api/a2a/*），脚本只做传输。
+  // External A2A Agent: discover the card / send a message. The real call happens on the platform side (/api/a2a/*); the script only does transport.
   if (opts.mode === "a2a" || opts.mode === "a2a-card") {
     const url = opts.a2aUrl;
-    if (!url) { process.stderr.write("缺少 A2A 地址\n"); usage(); }
+    if (!url) { process.stderr.write("Missing A2A address\n"); usage(); }
     if (opts.mode === "a2a-card") {
       const { status, body } = await request(`${base}/api/a2a/card`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }) }).catch((e) => ({ status: 0, body: e.message }));
-      if (status !== 200) { process.stderr.write(`✗ 拉取 Agent Card 失败（HTTP ${status}）：${errText(body)}\n`); process.exit(1); }
+      if (status !== 200) { process.stderr.write(`✗ Failed to fetch the Agent Card (HTTP ${status}): ${errText(body)}\n`); process.exit(1); }
       const card = body?.data?.card ?? {};
       if (opts.json) { process.stdout.write(`${JSON.stringify({ endpoint: body?.data?.endpoint ?? null, card })}\n`); return; }
-      process.stdout.write(`${card.name ?? "(未命名)"}  ${card.version ? `v${card.version}` : ""}\n`);
+      process.stdout.write(`${card.name ?? "(unnamed)"}  ${card.version ? `v${card.version}` : ""}\n`);
       if (card.description) process.stdout.write(`${card.description}\n`);
       process.stdout.write(`endpoint: ${body?.data?.endpoint ?? url}\n`);
       for (const s of card.skills ?? []) process.stdout.write(`- ${s.id ?? s.name ?? ""}  ${s.description ?? s.name ?? ""}\n`);
       return;
     }
-    if (opts.positionals.length !== 1) { process.stderr.write('用法: dispatch.mjs --a2a <url> "<prompt>"\n'); usage(); }
+    if (opts.positionals.length !== 1) { process.stderr.write('Usage: dispatch.mjs --a2a <url> "<prompt>"\n'); usage(); }
     const [text] = opts.positionals;
-    // 平台侧会把总时限也纳入轮询；这里给 HTTP 请求留出余量。
+    // The platform side folds the overall time limit into the polling; here we leave headroom for the HTTP request.
     const { status, body } = await request(`${base}/api/a2a/send`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ url, text, totalTimeoutMs: opts.timeout * 1000 }),
     }, (opts.timeout + 30) * 1000).catch((e) => ({ status: 0, body: e.message }));
     const data = body?.data ?? {};
     if (status !== 200) {
-      process.stderr.write(`✗ A2A 调用失败（HTTP ${status}）：${errText(body)}\n`);
+      process.stderr.write(`✗ A2A call failed (HTTP ${status}): ${errText(body)}\n`);
       if (opts.json) process.stdout.write(`${JSON.stringify({ endpoint: url, state: "failed", text: "", error: errText(body) })}\n`);
       process.exit(1);
     }
@@ -205,24 +207,24 @@ async function main() {
 
   let { agent, session } = opts;
   let prompt = opts.prompt;
-  // 正文只有两个来源：命令行位置参数，或 --prompt-file（二者互斥，不同时给）。
+  // The body has only two sources: a positional argument, or --prompt-file (mutually exclusive, never both).
   if (opts.promptFile) {
     prompt = readPromptFile(opts.promptFile);
     if (session) {
-      if (opts.positionals.length !== 0) { process.stderr.write("给了 --prompt-file 就不要再给位置参数\n"); usage(); }
+      if (opts.positionals.length !== 0) { process.stderr.write("Don't pass positional arguments as well when --prompt-file is given\n"); usage(); }
     } else if (opts.positionals.length === 1) {
       [agent] = opts.positionals;
     } else {
       usage();
     }
   } else if (session) {
-    if (opts.positionals.length !== 1) { process.stderr.write('用法: dispatch.mjs --session <id> "<prompt>"\n'); usage(); }
+    if (opts.positionals.length !== 1) { process.stderr.write('Usage: dispatch.mjs --session <id> "<prompt>"\n'); usage(); }
     [prompt] = opts.positionals;
   } else {
     if (opts.positionals.length !== 2) usage();
     [agent, prompt] = opts.positionals;
   }
-  if (prompt.trim() === "") { process.stderr.write("正文是空的：位置参数或 --prompt-file 都没给出内容\n"); usage(); }
+  if (prompt.trim() === "") { process.stderr.write("The body is empty: neither the positional argument nor --prompt-file gave any content\n"); usage(); }
 
   let sid = session;
   if (!sid) {
@@ -232,8 +234,8 @@ async function main() {
     sid = body?.data?.id ?? "";
     if (status !== 200 && status !== 201 || !sid) {
       const hint = await displayNameHint(base, agent);
-      process.stderr.write(`✗ 建会话失败（agent=${agent}）：${errText(body)}${hint}\n`);
-      if (opts.json) process.stdout.write(`${JSON.stringify({ sessionId: null, agent, state: "failed", reply: "", error: `建会话失败: ${errText(body)}` })}\n`);
+      process.stderr.write(`✗ Failed to create a session (agent=${agent}): ${errText(body)}${hint}\n`);
+      if (opts.json) process.stdout.write(`${JSON.stringify({ sessionId: null, agent, state: "failed", reply: "", error: `session creation failed: ${errText(body)}` })}\n`);
       process.exit(1);
     }
   }
@@ -243,7 +245,7 @@ async function main() {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }),
   }).catch((e) => ({ status: 0, body: e.message }));
   if (posted.status !== 202 && posted.status !== 200) {
-    process.stderr.write(`✗ 发送消息失败（HTTP ${posted.status}）：${errText(posted.body)}\n`);
+    process.stderr.write(`✗ Failed to send the message (HTTP ${posted.status}): ${errText(posted.body)}\n`);
     if (opts.json) process.stdout.write(`${JSON.stringify({ sessionId: sid, agent, state: "failed", reply: "", error: `HTTP ${posted.status}: ${errText(posted.body)}` })}\n`);
     process.exit(1);
   }
@@ -258,16 +260,16 @@ async function main() {
     agentName = detail.agent ?? "";
     if (state !== "running") break;
     if (Date.now() >= deadline) {
-      process.stderr.write(`✗ 超时（${opts.timeout}s）：目标 Agent 仍在运行（session=${sid}）\n`);
+      process.stderr.write(`✗ Timed out (${opts.timeout}s): the target Agent is still running (session=${sid})\n`);
       if (opts.abortOnTimeout) {
         await request(`${base}/api/sessions/${sid}/abort`, { method: "POST" }).catch(() => undefined);
-        process.stderr.write(`  已请求中止（session=${sid}）\n`);
+        process.stderr.write(`  Abort requested (session=${sid})\n`);
       } else {
-        process.stderr.write(`  任务仍在后台运行；可稍后用 --session ${sid} 续聊/取回复\n`);
+        process.stderr.write(`  The task is still running in the background; continue later with --session ${sid} to follow up / get the reply\n`);
       }
-      if (opts.json) process.stdout.write(`${JSON.stringify({ sessionId: sid, agent: agentName || agent, state: "timeout", reply: "", error: `等待超时 ${opts.timeout}s` })}\n`);
-      // 超时用独占退出码 3：调用方（如后台任务的 peer 面板）必须能把「到时间上限」和「真跑失败」
-      // 分开，否则同一句「跑失败了（退出码 1）」会把两件事说成一件。
+      if (opts.json) process.stdout.write(`${JSON.stringify({ sessionId: sid, agent: agentName || agent, state: "timeout", reply: "", error: `wait timed out after ${opts.timeout}s` })}\n`);
+      // Timeout uses its own exit code 3: the caller (such as the peer panel of a background job) must be able to tell
+      // "hit the time limit" apart from "really failed", otherwise one message like "the run failed (exit code 1)" conflates two different things.
       process.exit(3);
     }
     await sleep(2000);
@@ -277,8 +279,8 @@ async function main() {
   let reply = "";
   let errorMessage = detail.lastError ?? "";
   if (state === "succeeded") {
-    // 精确匹配本轮 user 消息的 executionId；匹配不到就只回落到"没有 executionId"的场景，
-    // 绝不回落到上一条旧回复（否则会把历史结果当成这一轮的结果）。
+    // Match this round's user message executionId exactly; if there is none, only fall back to the case of "no executionId",
+    // and never fall back to an older reply (otherwise a historical result would be taken as this round's result).
     let exid;
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       if (messages[i]?.role === "user") { exid = messages[i].executionId; break; }

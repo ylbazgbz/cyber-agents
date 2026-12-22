@@ -1,22 +1,22 @@
 # Common Troubleshooting Patterns
 
-> 置信度：高 | 来源：CLAUDE.md 已知坑 + 代码分析 | 最后更新：2026-09
+> Confidence: high | Source: CLAUDE.md known pitfalls + code analysis | Last updated: 2026-09
 
-## 服务启动问题
+## Service Startup Problems
 
-### 问题：端口被占用
+### Problem: port already in use
 
 ```bash
-# 端口不写死：真端口只写在 <数据根>/runtime/listen.json（桌面版 API_PORT=0，随机）
+# The port is not hardcoded: the real port is written only to <data root>/runtime/listen.json (desktop build API_PORT=0, random)
 DATA="${CYBER_AGENTS_HOME:-$HOME/.local/share/cyber-agents}"
 lsof -i :$(jq -r .port "$DATA/runtime/listen.json")
-lsof -i :8092          # 只有 Vite dev server 固定 8092
+lsof -i :8092          # only the Vite dev server is fixed at 8092
 
-# 杀掉占用进程（先确认那是本平台的孤儿，不是别的服务）
+# Kill the process holding it (first confirm it is an orphan of this platform, not some other service)
 kill $(lsof -t -i :$(jq -r .port "$DATA/runtime/listen.json"))
 ```
 
-### 问题：node_modules 缺失
+### Problem: node_modules missing
 
 ```bash
 npm install
@@ -24,70 +24,70 @@ npm --prefix common/ui install
 npm run build
 ```
 
-### 问题：TypeScript 编译失败
+### Problem: TypeScript compilation fails
 
 ```bash
-npm run typecheck   # 只检查不输出
-npm run build       # 编译到 dist/
+npm run typecheck   # check only, no output
+npm run build       # compile to dist/
 ```
 
-## 运行时问题
+## Runtime Problems
 
-### 问题：session is busy
+### Problem: session is busy
 
-原因：上一轮执行还没结束就发了新消息。
+Cause: a new message was sent before the previous round finished executing.
 
-解决：等上一轮完成，或 abort 当前执行。
+Fix: wait for the previous round to finish, or abort the current execution.
 
-### 问题：Runtime Session 重建
+### Problem: Runtime Session rebuild
 
-症状：切换 model / provider / permissions 后，session 行为异常。
+Symptom: after switching model / provider / permissions, the session behaves oddly.
 
-原因：切 runtime / model / permissions 都会清掉 `runtimeSessionId`，下次 send 时重建。
+Cause: switching runtime / model / permissions clears `runtimeSessionId`, so it is rebuilt on the next send.
 
-解决：正常行为，重建会注入投影过的 context。
+Fix: normal behavior; the rebuild injects the projected context.
 
-### 问题：Agent 看不到新 skill
+### Problem: the Agent can't see a new skill
 
-症状：新增或修改了 skill，但 Agent 没反应。
+Symptom: a skill was added or changed, but the Agent shows no reaction.
 
-原因：`agent.md` / `skills/` 变更在**下一轮**才生效（平台指纹比对触发 runtime session 重建）。
+Cause: changes to `agent.md` / `skills/` take effect only on the **next round** (the platform's fingerprint comparison triggers a runtime session rebuild).
 
-解决：新开一个会话，或等当前会话的下一轮。
+Fix: open a new session, or wait for the next round of the current session.
 
-## 已知坑
+## Known Pitfalls
 
-| 问题 | 位置 | 说明 |
+| Problem | Location | Notes |
 |------|------|------|
-| merge conflict 标记未解决 | `README.md:79-82` | 历史遗留 |
-| meta-agent 路径过时 | `README.md` + 历史版本 | 把 meta-agent 写成 `agents/meta-agent/` |
-| UI 打不开（空白 / 404） | `common/ui/dist` | UI 由 API **同端口**从 `common/ui/dist` 发出；目录缺失=没构建（`npm run build`），不是「静态资源没有人提供」 |
-| .gitignore 覆盖 | 根目录 | `dist/` `node_modules/` `/runtime/` `/agents/` `sessions/` `.run/` |
+| Unresolved merge conflict markers | `README.md:79-82` | historical leftover |
+| Outdated meta-agent path | `README.md` + older versions | wrote the meta-agent as `agents/meta-agent/` |
+| UI won't open (blank / 404) | `common/ui/dist` | the UI is served by the API on the **same port** out of `common/ui/dist`; a missing directory means it was never built (`npm run build`), not "nobody is serving the static assets" |
+| .gitignore coverage | repo root | `dist/` `node_modules/` `/runtime/` `/agents/` `sessions/` `.run/` |
 
-## 测试问题
+## Test Problems
 
-### 问题：测试失败但代码没改
+### Problem: tests fail but the code didn't change
 
-检查：是否有 flaky test。较慢/易 flaky 的测试：
-- `agent.test.ts`（真跑 git）
-- `storage.test.ts`（真跑 git）
-- `runtime.test.ts`（真起 Node 进程 + 轮询）
-- `runtime-pi.test.ts`、`runtime-dsh-sdk.test.ts`（时序敏感）
+Check: is it a flaky test. The slower / more flaky tests:
+- `agent.test.ts` (runs real git)
+- `storage.test.ts` (runs real git)
+- `runtime.test.ts` (starts a real Node process + polling)
+- `runtime-pi.test.ts`, `runtime-dsh-sdk.test.ts` (timing sensitive)
 
-### 问题：单个测试文件运行
+### Problem: running a single test file
 
 ```bash
 npx vitest run tests/session.test.ts
 npx vitest run -t "rejects malformed JSON"
 ```
 
-## 文件沙箱问题
+## File Sandbox Problems
 
-症状：写文件报 `权限不够` 或 `sandbox: file access denied`。
+Symptom: writing a file returns `权限不够` or `sandbox: file access denied`.
 
-原因：DSH 文件沙箱限制。会话工作区外的写入被拦截。
+Cause: the DSH file sandbox. Writes outside the session workspace are blocked.
 
-解决：
-1. 在会话工作区内操作
-2. 或手动执行安装脚本
-3. 或在有审批通道的会话中提权
+Fix:
+1. Work inside the session workspace
+2. Or run the install script by hand
+3. Or escalate in a session that has an approval channel

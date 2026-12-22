@@ -1,36 +1,36 @@
-# Skill 标准模板 v1.0
+# Skill Standard Template v1.0
 
-从本模板开始创建新的 Skill。按需裁剪，核心结构保持一致。
+Start new Skills from this template. Trim as needed; keep the core structure consistent.
 
-## 使用方式
+## How to Use
 
 ```text
 L1: SKILL.md
 L2: SKILL.md + rules.md + checklist.md
-L3: 增加 framework / patterns / examples / references
-L4: 多文件、多知识、多模式、多子 Skill
+L3: add framework / patterns / examples / references
+L4: multiple files, multiple knowledge sets, multiple modes, multiple sub-Skills
 ```
 
-## 标准结构
+## Standard Structure
 
 ```markdown
 ---
-name: <技能名>
+name: <skill-name>
 version: 1.0.0
 category: <category>
 level: L1|L2|L3|L4
-description: <一句话描述>
+description: <one-line description>
 inputs:
-  - <输入>
+  - <input>
 outputs:
-  - <输出>
+  - <output>
 dependencies:
-  - <依赖>
+  - <dependency>
 next_skills:
-  - <后继技能>
+  - <next skill>
 ---
 
-# Skill: <技能名>
+# Skill: <skill-name>
 
 ## 1. Purpose
 ## 2. Scope
@@ -55,4 +55,4 @@ next_skills:
 ## 21. Evolution
 ```
 
-每个 Skill 必须明确：负责什么、不负责什么、输入、输出、执行过程、判断规则、约束和验收标准。
+Every Skill must make explicit: what it owns, what it does not own, its inputs, outputs, execution flow, decision rules, constraints, and acceptance criteria.

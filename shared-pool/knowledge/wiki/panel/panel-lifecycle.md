@@ -1,57 +1,57 @@
-# 面板的生命周期：什么时候立、什么时候拆
+# Panel Lifecycle: When to Build One, When to Tear One Down
 
-> 置信度：中（设计评审 + 少量实测） | 来源：`docs/详细设计/32-抽屉交互面板设计.md` §4、`shared-pool/skills/panel-authoring/SKILL.md` | 最后更新：2026-11-16
+> Confidence: medium (design review + a few measurements) | Source: `docs/详细设计/32-抽屉交互面板设计.md` §4, `shared-pool/skills/panel-authoring/SKILL.md` | Last updated: 2026-11-16
 
-## 一句话
+## In One Line
 
-面板的成本不在**做**，在**留**。做一个面板十来行 HTML；留十个死面板，每个都躺进每轮注入里占注意力。
+The cost of a panel is not in **making** it, it is in **keeping** it. Making one takes a dozen lines of HTML; keeping ten dead panels means each of them lies in the every-turn injection eating attention.
 
-## 立：四个信号
+## Build: Four Signals
 
-一条命中就该考虑立面板，两条以上基本该立：
+One hit is enough to consider a panel; two or more and you basically should:
 
-1. **结构**：内容本身是清单、表格、对比、时间线、目录树、流程图——不是段落。
-2. **复用**：这一轮看完，下一轮还要对着它干活。看完就过的是回答，不是面板。
-3. **变化**：进度、状态、跑批结果，人会想反复看它变。**会变的东西最值得立面板**，因为每次重讲一遍太贵。
-4. **说不清**：比例、趋势、分布、拓扑——文字描述的长度会失控。
+1. **Structure**: the content itself is a list, a table, a comparison, a timeline, a directory tree, a flowchart — not paragraphs.
+2. **Reuse**: after this round is read, the next round still works against it. Something you read once and are done with is an answer, not a panel.
+3. **Change**: progress, status, batch results — people want to look at them change again and again. **Things that change are the most worth a panel**, because re-telling them every time is too expensive.
+4. **Can't be said**: ratios, trends, distributions, topologies — a text description would run away in length.
 
-四条都不命中，别做。「只有一项数据」也不算：`当前 3 个任务` 不是面板，`3 个任务各自卡在哪一步` 才是。
+If none of the four hits, don't build it. "Only one data point" doesn't count either: `3 tasks right now` is not a panel, `which step each of the 3 tasks is stuck on` is.
 
-## 不立：三个更省的做法
+## Don't Build: Three Cheaper Routes
 
-- **一句话结论** → 留在回答里。做成面板只是让人多点一次。
-- **代码或长文本** → 回答里的代码块已经能看，抽屉只在「要滚动着比对两段」时才有额外价值。
-- **要人回话确认** → 面板收不到回话，在回答里问。
+- **A one-line conclusion** → leave it in the answer. Making it a panel only makes people click one more time.
+- **Code or long text** → the code block in the answer is already readable; the drawer only adds value when you have to scroll to compare two passages.
+- **Something a human must reply to confirm** → a panel receives no replies; ask in the answer.
 
-## 改：优先改，不要新建
+## Change: Change First, Don't Create
 
-动手前先看已有什么：
+Before touching anything, look at what already exists:
 
 ```bash
 ls "$PWD/panels"
 ```
 
-除每轮注入的「## 你的面板」段外，这是唯一可靠的现状来源。**同义的两个面板是最常见的浪费**——
-一个叫 `article-list`、一个叫 `articles`，内容差一行，两边都开始腐坏。
+Apart from the `## 你的面板` section injected every turn, this is the only reliable source of the current state. **Two panels saying the same thing are the most common waste** —
+one called `article-list`, one called `articles`, their content differing by one row, and both start rotting.
 
-改的三条路，按成本从低到高：
+Three routes to change, cheapest first:
 
-1. **只改数据** → 改 `data.json`，HTML 不动。这也是为什么建议把数据与页面分开。
-2. **加一列/换排序** → 改 `app.js` 的渲染逻辑。
-3. **换用途** → 那其实是新面板，别硬改一个 id 去承载第二个用途。
+1. **Data only** → edit `data.json`, leave the HTML alone. That is also why keeping data apart from the page is recommended.
+2. **Add a column / change the sort** → edit the render logic in `app.js`.
+3. **Different purpose** → that is really a new panel; don't force a second purpose onto one id.
 
-## 拆：三个信号
+## Tear Down: Three Signals
 
-1. **没人看了**：这次任务结束时它就没用了。
-2. **被替代了**：新面板覆盖了它的用途。
-3. **内容已经在别处**：这段信息现在回答里就够，面板成了冗余。
+1. **Nobody looks any more**: it stopped being useful when this task ended.
+2. **Replaced**: a new panel covers its purpose.
+3. **The content is elsewhere now**: this information is enough in the answer and the panel has become redundant.
 
-删就是 `rm -rf panels/<id>/`，抽屉下拉里会自己消失（列表每次现扫目录，没有注册表要清）。
-**Agent 删自己工作区里自己的面板，不需要问人**——那是它的产物。
+Deleting is just `rm -rf panels/<id>/`; it vanishes from the drawer dropdown by itself (the list scans the directory every time, there is no registry to clean).
+**An Agent deleting its own panel inside its own workspace does not need to ask a human** — it is its artifact.
 
-## 一条容易忽略的账
+## One Easily Missed Cost
 
-每轮注入里的面板清单最多列 12 个（其余只报个数）。这不是平台的限制（一个 Agent 能建 50 个），
-而是注意力的限制：清单越长，Agent 越倾向于扫一眼就跳过，实际上等于没有。
+The panel list in the every-turn injection lists at most 12 panels (the rest only reported as a count). That is not a platform limit (one Agent can build 50),
+it is an attention limit: the longer the list, the more an Agent tends to glance and skip it, which effectively means there is none.
 
-所以「池子里有 30 个面板」不是成就，是负债。**面板数量稳定在个位数，是健康状态。**
+So "there are 30 panels in the pool" is not an achievement, it is a liability. **A panel count that stays in the single digits is a healthy state.**

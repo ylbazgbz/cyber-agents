@@ -1,17 +1,17 @@
 # self-improve Changelog
 
 ```text
-3.3.2  Plan / 报告模板每项加 emoji 前缀（自带颜色，不依赖终端主题），
-       并约束「emoji 用这套，不自创不省略」。
-3.3.1  Plan / 报告模板的标签加粗（问题·目标·改动·验证·衡量·风险），输出更醒目；
-       设计文档里的模板副本改为指向本 Skill，不再两处维护。
-3.3.0  加入可选的 Benchmark / Baseline / Evaluate：可量化改动必须同尺证明，
-       不可量化须在 Plan 写明理由；Plan 模板加触发类型与衡量项；
-       新增 Hard Rule「不得删除自身自进化入口」。
-3.2.1  Plan 末尾的邀请改成正常说话（原「回复“批准”执行」像在下命令）。
-3.2.0  Commit 后改动在本会话下一轮生效（平台按 agent.md / skills 指纹重建 Runtime Session）；
-       行为复测改为下一轮进行，不再默认推迟到新会话。
-3.1.0  明确“Plan 变化 = 原批准失效”；Apply 前置条件要求 Plan 路径干净；
-       stage / 回滚都严格按 Plan 路径逐个执行，禁止目录级白名单与 git reset --hard。
-3.0.0  Skill-first 重写；去掉 Candidate / Benchmark / Baseline / Promotion。
+3.3.2  Every item in the Plan / Report templates gets an emoji prefix (self-colored, independent of terminal theme),
+       plus the constraint "use this exact set of emoji, do not invent or omit any".
+3.3.1  Labels in the Plan / Report templates are bolded (Problem · Goal · Changes · Verify · Measure · Risk) so output stands out more;
+       the template copy in the design doc now points here instead of being maintained in two places.
+3.3.0  Added optional Benchmark / Baseline / Evaluate: quantifiable changes must be proven on the same yardstick,
+       non-quantifiable ones must state the reason in the Plan; Plan template gained trigger type and measurement item;
+       new Hard Rule "never delete your own self-evolution entry point".
+3.2.1  Reworded the invitation at the end of the Plan into normal speech (the old "reply 'approve' to execute" sounded like an order).
+3.2.0  Changes take effect in the next turn of this session after Commit (the platform rebuilds the Runtime Session from the agent.md / skills fingerprint);
+       behavior retest now happens in the next turn instead of being deferred to a new session by default.
+3.1.0  Made explicit that "any change to the Plan invalidates the original approval"; Apply preconditions require a clean state on Plan paths;
+       staging / rollback now strictly go path by path per the Plan, with directory-level whitelists and git reset --hard banned.
+3.0.0  Skill-first rewrite; dropped Candidate / Benchmark / Baseline / Promotion.
 ```

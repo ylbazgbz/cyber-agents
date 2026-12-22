@@ -1,92 +1,92 @@
 # Service Deployment & Management
 
-> 置信度：高 | 来源：scripts/ + server/ | 最后更新：2026-11
+> Confidence: high | Source: scripts/ + server/ | Last updated: 2026-11
 >
-> **读者分两种，命令不通用**：本文的 `node common/scripts/server.mjs …` 只对**平台源码检出**成立（cwd 必须是检出根）。Agent 工作区在数据根下、没有 `common/`，agent 要定位/重启平台一律走 `CYBER_AGENTS_API_BASE`（缺省读 `<数据根>/runtime/listen.json`）。
+> **Two kinds of reader, and the commands are not interchangeable**: the `node common/scripts/server.mjs …` in this document only holds for **a platform source checkout** (cwd must be the checkout root). An Agent workspace lives under the data root and has no `common/`; to locate or restart the platform, an Agent always goes through `CYBER_AGENTS_API_BASE` (by default read from `<data root>/runtime/listen.json`).
 
-## 前置条件
+## Prerequisites
 
 ```bash
-cd <仓库检出的根目录>
-npm install                        # 安装服务端依赖
-npm --prefix common/ui install     # 安装 UI 依赖（UI 在 common/ui，根目录没有 ui/）
-npm run build                      # tsc 编译到 dist/ + 构建 UI 到 common/ui/dist（common/scripts/build-ui.mjs）
+cd <repository checkout root>
+npm install                        # install server dependencies
+npm --prefix common/ui install     # install UI dependencies (the UI lives in common/ui; there is no ui/ at the root)
+npm run build                      # tsc to dist/ + build the UI into common/ui/dist (common/scripts/build-ui.mjs)
 ```
 
-## 启停方式
+## Starting and Stopping
 
-### 方式一：前台运行（开发调试）
+### Option 1: foreground (development debugging)
 
 ```bash
-# 一条命令起全部：先构建（含 UI），再前台起 API——UI 由 API 同端口提供，不需要第二个终端
+# One command starts everything: build first (UI included), then the API in the foreground — the UI is served by the API on the same port, no second terminal needed
 npm run serve
 
-# 只起 API（前台，Ctrl-C 退出）；前提是 common/ui/dist 已构建（npm run build）
+# API only (foreground, Ctrl-C to exit); requires common/ui/dist to be built already (npm run build)
 npm run api
 
-# 只在改前端、要热更新时才另起 Vite dev server（8092，/api 代理到 $API_PORT，源码检出缺省 8091）
+# Only when editing the frontend and you need hot reload, start a separate Vite dev server (8092, /api proxied to $API_PORT, 8091 by default in a source checkout)
 npm --prefix common/ui run dev
 ```
 
-> `npm start` 不是前台：它等于 `node common/scripts/server.mjs start`（守护进程，见方式二）。
+> `npm start` is not foreground: it equals `node common/scripts/server.mjs start` (a daemon, see option 2).
 
-### 方式二：守护进程（推荐）
+### Option 2: daemon (recommended)
 
-> 以下四条都在**平台源码检出根**执行（`npm start` 系列是别名）。安装态没有 `common/scripts/`，由桌面应用/服务管理器拉起。
+> All four commands below run at the **platform source checkout root** (the `npm start` family are aliases). An installed build has no `common/scripts/`; there the desktop app / service manager starts it.
 
 ```bash
-node common/scripts/server.mjs start     # 启动 API（UI 由 API 托管）
-node common/scripts/server.mjs stop      # 停止
-node common/scripts/server.mjs restart   # 重启
-node common/scripts/server.mjs status    # 查看状态
-# 别名：npm start / npm stop / npm restart / npm status
-# common/scripts/server.sh 存在，但只是 server.mjs 的薄壳（api 仍归 server.mjs，另起 vite dev server）；不带 common/ 的 scripts/server.sh 没有（写它会 127）
+node common/scripts/server.mjs start     # start the API (the API hosts the UI)
+node common/scripts/server.mjs stop      # stop
+node common/scripts/server.mjs restart   # restart
+node common/scripts/server.mjs status    # show status
+# Aliases: npm start / npm stop / npm restart / npm status
+# common/scripts/server.sh exists but is only a thin shell around server.mjs (the api still belongs to server.mjs, and it additionally starts the vite dev server); there is no scripts/server.sh without the common/ prefix (running it gives exit code 127)
 ```
 
-API 的 PID 和日志不在仓库里（仓库内 `.run/` 只在用 `common/scripts/server.sh` 时放 vite dev server 的 `ui.pid`/`ui.log`；旧的 `api.pid`/`api.log` 已不再写入）：
+The API's PID and log are not in the repository (the in-repo `.run/` only holds the vite dev server's `ui.pid`/`ui.log` when using `common/scripts/server.sh`; the old `api.pid`/`api.log` are no longer written):
 
 ```text
-$XDG_RUNTIME_DIR/cyber-agents/api.pid          # 缺省 /run/user/<uid>/cyber-agents/api.pid
-~/.local/state/cyber-agents/logs/api.log       # 5MB 轮转：api.log.1 … .3
+$XDG_RUNTIME_DIR/cyber-agents/api.pid          # default /run/user/<uid>/cyber-agents/api.pid
+~/.local/state/cyber-agents/logs/api.log       # 5MB rotation: api.log.1 … .3
 ```
 
-## 端口配置
+## Port Configuration
 
-| 服务 | 默认端口 | 环境变量 / 说明 |
+| Service | Default port | Env var / notes |
 |------|---------|---------|
-| API | 8091（**仅源码检出的缺省**） | `API_PORT`（`common/server/platform.ts:88`）；`API_PORT=0` 时端口随机，真端口只写 `<数据根>/runtime/listen.json` |
-| Web UI（由 API **同端口**从 `common/ui/dist` 发出） | 同上 | 跟随 `API_PORT`；只改目录用 `UI_DIST_DIR` |
-| Vite dev server（只在改前端时手动起） | 8092 | 端口在 `common/ui/vite.config.ts:62` 写死 8092（旧脚本 `common/scripts/server.sh` 用 `--port $UI_PORT` 覆盖它）；`UI_PORT` 另被 API 的跨源白名单读（`common/server/http.ts:150`，缺省 8092） |
+| API | 8091 (**default in a source checkout only**) | `API_PORT` (`common/server/platform.ts:88`); with `API_PORT=0` the port is random and the real port is written only to `<data root>/runtime/listen.json` |
+| Web UI (served by the API on the **same port** out of `common/ui/dist`) | same as above | follows `API_PORT`; to change only the directory use `UI_DIST_DIR` |
+| Vite dev server (started by hand only when editing the frontend) | 8092 | the port is hardcoded to 8092 in `common/ui/vite.config.ts:62` (the old `common/scripts/server.sh` overrides it with `--port $UI_PORT`); `UI_PORT` is also read by the API's cross-origin allowlist (`common/server/http.ts:150`, default 8092) |
 
-## 健康检查
+## Health Check
 
 ```bash
-# 先定位平台（平台注入的 CYBER_AGENTS_API_BASE 最稳；桌面版端口随机，别猜）
+# Locate the platform first (the platform-injected CYBER_AGENTS_API_BASE is the most reliable; the desktop build's port is random, so don't guess)
 BASE="${CYBER_AGENTS_API_BASE:-http://127.0.0.1:$(jq -r .port "${CYBER_AGENTS_HOME:-$HOME/.local/share/cyber-agents}/runtime/listen.json")}"
 
-# API 健康检查
+# API health check
 curl -s "$BASE/api/runtime"
 
-# UI 健康检查（与 API 同端口；只在另起了 Vite dev server 时才是 8092）
+# UI health check (same port as the API; 8092 only when a separate Vite dev server was started)
 curl -s "$BASE/"
 ```
 
-## 常见运维操作
+## Common Operations
 
 ```bash
-# 查看运行状态（源码检出根执行）
+# Show status (run at the source checkout root)
 node common/scripts/server.mjs status
 
-# 查看 API 日志
+# Read the API log
 tail -f ~/.local/state/cyber-agents/logs/api.log
 
-# 停止（内部按 pid 文件发 SIGTERM，别手工 kill）
+# Stop (internally sends SIGTERM via the pid file; don't kill by hand)
 node common/scripts/server.mjs stop
 ```
 
-## 注意事项
+## Things to Watch Out For
 
-- `./start.sh` 是根目录的交互式启动器（起服务并开浏览器）；脚本化启停用 `node common/scripts/server.mjs start|stop|restart|status`（**仅源码检出**）
-- Agent 侧没有起停权：重启走 `POST $CYBER_AGENTS_API_BASE/api/sessions/<id>/restart`（平台在本轮结束后重启并续跑），不要 kill 进程
-- UI 与 API **同端口**提供：`common/server/static.ts` 把 `GET /`、`/assets/*` 从 `common/ui/dist` 发出去（目录取自 `common/server/main.ts:122` 的 `uiDir`）；UI 没构建时静态层自动缺席、只剩 API。Vite dev server（8092）只用于纯前端迭代。口径以 `CLAUDE.md`「已知坑」为准，别再写成「UI 只能靠 Vite 提供」
-- 服务绑定 `127.0.0.1`，没有鉴权，CORS 全开——不要当成可对外的服务
+- `./start.sh` is the interactive launcher at the root (starts the service and opens the browser); for scripted start/stop use `node common/scripts/server.mjs start|stop|restart|status` (**source checkout only**)
+- The Agent side has no start/stop rights: to restart, go through `POST $CYBER_AGENTS_API_BASE/api/sessions/<id>/restart` (the platform restarts once this round ends and resumes the work), don't kill the process
+- UI and API are served on the **same port**: `common/server/static.ts` serves `GET /`, `/assets/*` out of `common/ui/dist` (the directory comes from `uiDir` at `common/server/main.ts:122`); when the UI isn't built the static layer is simply absent and only the API remains. The Vite dev server (8092) is only for pure frontend iteration. `CLAUDE.md` "known pitfalls" is the authority — stop writing it as "the UI can only be served through Vite"
+- The service binds `127.0.0.1`, has no authentication, and opens CORS wide — never treat it as an externally exposed service

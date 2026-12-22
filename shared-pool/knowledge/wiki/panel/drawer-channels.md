@@ -1,79 +1,79 @@
-# 抽屉的五条通道：什么内容走哪条路
+# The Drawer's Five Channels: Which Content Takes Which Route
 
-> 置信度：高（读代码 + 2026-11-16 实测） | 来源：`common/server/routes/local-file.ts`、`common/server/routes/agents.ts`、`common/server/routes/sessions.ts`、`common/server/preview.ts`、`common/server/static.ts:108-119`、`common/ui/src/components/PreviewDrawer.tsx` | 最后更新：2026-11-16
+> Confidence: high (code reading + measurements on 2026-11-16) | Source: `common/server/routes/local-file.ts`, `common/server/routes/agents.ts`, `common/server/routes/sessions.ts`, `common/server/preview.ts`, `common/server/static.ts:108-119`, `common/ui/src/components/PreviewDrawer.tsx` | Last updated: 2026-11-16
 
-## 一句话
+## In One Line
 
-右侧抽屉是一个预览框，但它有**五条不同的入口**，各有各的边界。选错通道的典型症状是：东西能打开但白屏、或者被一句「浏览器里看不了」挡住。
+The right-hand drawer is one preview box, but it has **five different entries**, each with its own boundary. The typical symptom of picking the wrong channel: the thing opens but shows a blank page, or it is blocked by a "you can't view that in a browser".
 
-| 通道 | 你在回答里怎么写 | 打开后是什么 | 关键边界 |
+| Channel | What you write in the reply | What opens | Key boundary |
 | --- | --- | --- | --- |
-| 面板 | 什么都不用写；Agent 建 `panels/<id>/`，用户从抽屉下拉里选 | 同源沙箱里的网页 | 单文件 ≤2MB、合计 ≤5MB、≤40 文件 |
-| 本机文件 | `[名字](file:///绝对路径)` | 按 MIME 自动选渲染方式 | 只认本机浏览器请求；单文件 ≤2GB |
-| 附件 | 写进本次会话的附件目录，聊天里出现卡片 | 同左，上传件不跑脚本 | 文本只显示前 512KB |
-| 代码块 | 回答里 ```html 代码块 + 点「预览」 | 真渲染、脚本执行 | 2MB；内存态 10 分钟过期 |
-| 外部网址 | 直接写 `https://…` | iframe 嵌那个站 | 对方可能禁止被嵌 |
+| Panel | nothing; the Agent creates `panels/<id>/`, the user picks it from the drawer dropdown | a web page in a same-origin sandbox | single file ≤2MB, total ≤5MB, ≤40 files |
+| Local file | `[name](file:///absolute/path)` | a renderer chosen by MIME | local (loopback) requests only; single file ≤2GB |
+| Attachment | written into this session's attachments directory, a card appears in the chat | as left; uploads run no scripts | text shows only the first 512KB |
+| Code block | a ```html code block in the reply + click "Preview" | really rendered, scripts execute | 2MB; in-memory state expires after 10 minutes |
+| External URL | write `https://…` directly | an iframe embedding that site | the other side may forbid being framed |
 
-## 逐条说清
+## One by One
 
-### 1. 面板 `panels/<id>/` —— 要反复看的结构
+### 1. Panel `panels/<id>/` — structure to keep looking at
 
-Agent 自己写的网页，抽屉一直开着、改文件就刷新。适合清单、表格、进度、图表这类**会变且要一直盯着**的东西。
+A web page the Agent wrote itself; the drawer stays open and refreshes as the file changes. Suits lists, tables, progress, charts — things that **change and need watching all along**.
 
-边界（`common/engine/agent/panels.ts`）：单面板 ≤40 文件、合计 ≤5MB、单文件 ≤2MB；每个 Agent ≤50 个面板；每轮注入最多列 12 个。
+Boundaries (`common/engine/agent/panels.ts`): ≤40 files per panel, ≤5MB in total, ≤2MB per file; ≤50 panels per Agent; at most 12 listed in the every-turn injection.
 
-**2MB 这一条最常踩**：视频、成片、大图塞不进面板。它们该走本机文件或附件通道，面板只放结构和小图。
+**The 2MB rule is the one tripped over most**: video, finished cuts and large images don't fit in a panel. They belong on the local-file or attachment channel; a panel holds only structure and small images.
 
-### 2. 本机文件 `file://` —— 这台电脑上的任意文件
+### 2. Local file `file://` — any file on this computer
 
-这是唯一能读工作区**之外**的通道（桌面、下载目录、`/tmp`）。
+This is the only channel that can read **outside** the workspace (the desktop, the downloads directory, `/tmp`).
 
-写 `[名字](file:///绝对路径)`，裸写 `file:///…` 不会被链接化（GFM 的裸链接只认 http(s)），用户点不到。
+Write `[name](file:///absolute/path)`; a bare `file:///…` does not get linkified (GFM only linkifies bare http(s) links), so the user cannot click it.
 
-边界（`common/server/routes/local-file.ts`）：
+Boundaries (`common/server/routes/local-file.ts`):
 
-- **只接受本机请求**（回环地址）。从局域网或手机打开界面时，这个链接会失败——这是硬边界，不是配置项。要给别人看的文件必须放进交付目录当附件。
-- 单文件 ≤2GB。
-- 类型由服务端判定，认不出扩展名时按内容嗅探（前 8KB 无 NUL、无控制字符、能按 UTF-8 解码 → 文本）。所以 `.tsx`、无后缀笔记都能看，图片/压缩包/GBK 文件照实返回二进制。
+- **Local requests only** (loopback address). Opening the interface from the LAN or a phone makes this link fail — this is a hard boundary, not a config option. A file meant for someone else has to go into the delivery directory as an attachment.
+- Single file ≤2GB.
+- The type is decided server-side; when the extension is unrecognized it sniffs the content (first 8KB with no NUL, no control characters, decodable as UTF-8 → text). So `.tsx` and extensionless notes both view fine, while images / archives / GBK files come back as binary as they are.
 
-### 3. 附件 —— 本次会话的产出与上传
+### 3. Attachment — this session's outputs and uploads
 
-写进 `sessions/attachments/<会话 id>/deliverables/`，聊天里出现文件卡片，点开就在抽屉里。
+Written into `sessions/attachments/<session id>/deliverables/`; a file card shows up in the chat and opens in the drawer on click.
 
-边界：文本类只显示前 **512KB**（超出会挂一句「只显示了前 …，完整内容请下载」）；上传来的 HTML 在预览里**不执行脚本**（`direction: "in"` → `locksScripts`），Agent 自己产出的才跑。
+Boundary: text only shows the first **512KB** (beyond that a line "only the first … is shown, download the full content" is attached); uploaded HTML **does not run scripts** in the preview (`direction: "in"` → `locksScripts`), only what the Agent itself produced does.
 
-### 4. 代码块预览 —— 回答里的 ```html
+### 4. Code-block preview — the ```html in a reply
 
-点代码块上的「预览」，平台把这段 HTML 存进内存寄存器，给抽屉一个真地址（`common/server/preview.ts`）。
+Click "Preview" on the code block and the platform stores that HTML in an in-memory registry, giving the drawer a real address (`common/server/preview.ts`).
 
-边界：≤2MB，内存态、10 分钟过期、最多 20 份，重启即失效。**不落盘**。适合「一次性看个效果」，不适合当交付。
+Boundary: ≤2MB, in-memory, expires after 10 minutes, at most 20 at a time, lost on restart. **Nothing hits disk.** Good for "a quick look at the effect", not for delivery.
 
-### 5. 外部网址 —— 嵌别人的页面
+### 5. External URL — embedding someone else's page
 
-直接写 `https://…`，点了抽屉里嵌进来。平台侧允许（`static.ts` 的 `frame-src https: http: data: blob:`）。
+Write `https://…` directly; clicking it embeds the page in the drawer. The platform side allows it (`static.ts`'s `frame-src https: http: data: blob:`).
 
-**白屏是对方拦的，不是我们**：绝大多数站点发 `X-Frame-Options: DENY` 或 CSP `frame-ancestors`，明令禁止被别的页面框住。我们改不了对方，抽屉只能在加载失败（或 6 秒无响应）时提示「点右上角在新标签打开」。
+**A blank frame is the other side blocking, not us**: most sites send `X-Frame-Options: DENY` or CSP `frame-ancestors`, forbidding anyone to frame them. We cannot change them; the drawer can only prompt "open in a new tab at the top right" when loading fails (or there is no response for 6 seconds).
 
-所以：能嵌的站（部分文档站、自己的站）挺好用；不确定时优先给「在新标签打开」，别让人对着白屏猜。
+So: sites that can be framed (some docs sites, your own sites) work well; when unsure, offer "open in a new tab" first, don't leave someone guessing at a blank frame.
 
-外部网址还少一个权限：iframe 不给 `allow-same-origin`（跨站时本就不生效；同源网址拿到它就能读平台 `localStorage`）。
+External URLs also lack one permission: the iframe is not given `allow-same-origin` (it wouldn't apply cross-site anyway; a same-origin URL with it could read the platform's `localStorage`).
 
-## 怎么选（判据）
+## How to Choose (the Criteria)
 
-1. **一句话结论、一段解释** → 留在回答里，什么都别开。
-2. **结构化的、会变、要一直看** → 面板。
-3. **这台电脑上已有的文件**（成片、日志、别人的代码） → `file://` 链接。
-4. **这次任务的产出要给用户拿走** → 附件（进交付目录）。
-5. **只想看一眼这段 HTML 长什么样** → 代码块预览。
-6. **别人的页面** → 网址，但做好被拒框的准备，给新标签的出路。
+1. **A one-line conclusion, a stretch of explanation** → leave it in the reply, open nothing.
+2. **Structured, changing, to keep watching** → a panel.
+3. **A file already on this computer** (a finished cut, a log, someone else's code) → a `file://` link.
+4. **This task's output that the user will take away** → an attachment (into the delivery directory).
+5. **Just a look at what this HTML looks like** → code-block preview.
+6. **Someone else's page** → a URL, but be ready to be refused framing and offer the new-tab way out.
 
-## 常见错配
+## Common Mismatches
 
-| 现象 | 真实原因 | 改法 |
+| Symptom | Real cause | Fix |
 | --- | --- | --- |
-| 面板里放视频，页面报错 | 单文件 2MB 上限 | 视频走 `file://` 或附件，面板只放缩略图 |
-| `file://` 链接点了没反应 | 裸链接不会被链接化 | 写成 `[名字](file:///…)` |
-| 链接在别人电脑上打不开 | 本机文件只认回环请求 | 放交付目录当附件 |
-| 网址预览白屏 | 对方 `X-Frame-Options` / `frame-ancestors` | 点新标签打开；要稳定就抓成本地文件 |
-| 大 md 只显示一半 | 文本预览 512KB 上限 | 那是故意的，给下载按钮；或拆文件 |
-| `.tsx` 说「看不了」 | 旧版只按扩展名判定（已修） | 2026-11-16 起认不出就按内容嗅探 |
+| Video in a panel, the page errors | 2MB single-file limit | video goes through `file://` or an attachment, the panel holds only a thumbnail |
+| clicking a `file://` link does nothing | bare links aren't linkified | write `[name](file:///…)` |
+| the link won't open on someone else's computer | local files only accept loopback requests | put it in the delivery directory as an attachment |
+| URL preview is blank | the other side's `X-Frame-Options` / `frame-ancestors` | open in a new tab; for stability capture it to a local file |
+| a large md shows only half | 512KB text preview limit | that is deliberate, a download button is provided; or split the file |
+| `.tsx` says "can't view" | older versions judged by extension only (fixed) | since 2026-11-16 anything unrecognized is sniffed by content |

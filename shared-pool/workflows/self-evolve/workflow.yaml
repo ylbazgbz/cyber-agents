@@ -1,19 +1,27 @@
 spec: 3
 name: self-evolve
 description: >-
-  自进化唯一流程。选它的唯一判据：这一轮写得出「改前 / 改后同尺对比」——能，就走这里。
-  覆盖五种触发：运行错误 / 成功经验 / 长期观察 / 用户新要求 / 学做法（学完能在某类任务上做对，
-  改前做错或做不到）。五种只在入口一步不同（取证方式不同），都收敛成同一份 intake.yaml，之后共用同一条主干：
-  只补资料事实、写不出对比的走 self-maintain（新建资产 / 补知识条目 / 修确定性错误）。
-  记基线 → 出方案 → 方案评审 → 改 → 平台自验 → 同尺复测 → 改动评审 → 提交。
-  写集由改动评审通过时签下的那份 diff 划定（writeset: panel），平台每步围栏再核一遍，越界即失败。
-  评审不过就地回退本轮改动（已跟踪文件从 HEAD 恢复、新文件进隔离目录、历史不动）。
+  The one and only self-evolution workflow. The sole criterion for choosing it: this round can write a
+  like-for-like before/after comparison — if it can, come here.
+  Covers five triggers: runtime error / successful experience / long-running observation / new user requirement /
+  learning a practice (afterwards the Agent gets a class of tasks right where before it got it wrong or could not
+  do it at all). The five differ only at the entrance step (different ways of gathering evidence) and all converge
+  into the same intake.yaml, after which they share one trunk:
+  material facts only, with no comparison to write, go to self-maintain (new asset / new knowledge entry /
+  deterministic defect fix).
+  Record the baseline → draft the plan → plan review → change → platform self-check → like-for-like
+  re-measurement → change review → commit.
+  The writeset is drawn by the diff the change review signs off when it passes (writeset: panel); the platform's
+  per-step fence re-checks it, and stepping outside it fails the run.
+  When a review does not pass, this round's changes are rolled back in place (tracked files restored from HEAD,
+  new files moved to a quarantine directory, history untouched).
 inputs: [goal, success_criteria, trigger]
 writeset: panel
 units:
-  # 分诊（入口）：判断这轮是错误 / 经验 / 观察 / 需求 / 学做法 哪种触发，按类型取证，
-  # 交出一份统一的 intake.yaml —— 触发类型、证据出处、一条可证伪的假设、验收标准。
-  # 五种触发的差别到此为止，后面的步骤不再看触发类型。
+  # Triage (entrance): decide whether this round is an error / experience / observation / requirement / learning
+  # a practice trigger, gather evidence by type, and hand over one unified intake.yaml — trigger type, evidence
+  # sources, one falsifiable hypothesis, acceptance criteria.
+  # The five triggers differ up to here and no further; later steps no longer look at the trigger type.
   - id: intake
     skill: self-improve
     outputs: [intake.yaml]
@@ -21,7 +29,7 @@ units:
     retry: 1
     branch: { pass: baseline }
 
-  # 基线：改动之前先把尺子定下来并记分。没有基线就没有「变好了」这回事。
+  # Baseline: fix the ruler and score before anything changes. No baseline, no such thing as "it got better".
   - id: baseline
     skill: evaluate
     outputs: [baseline.yaml]
@@ -29,7 +37,7 @@ units:
     retry: 1
     branch: { pass: plan }
 
-  # 方案：改哪些文件、怎么改、怎么验、怎么回退。方案错了要在这里被拦住。
+  # Plan: which files change, how, how it gets verified, how it rolls back. A bad plan has to be stopped here.
   - id: plan
     skill: plan
     outputs: [plan.yaml]
@@ -37,7 +45,8 @@ units:
     retry: 1
     branch: { pass: plan_review }
 
-  # 方案评审：此时还没有 diff，评审员看的是 plan 落盘的方案本身。不过就回去改方案，最多 2 次。
+  # Plan review: there is no diff yet, so the reviewers read the plan itself as written to disk. Failing sends it
+  # back to the plan, at most 2 times.
   - id: plan_review
     judge: panel
     panel:
@@ -45,12 +54,12 @@ units:
       cross_agent: true
       max_backtracks: 2
       reviewers:
-        - { name: 方案可行性, focus: "方案是否真能消除 intake 认定的缺口；改哪些文件、怎么验证、怎么回退是否写清楚" }
-        - { name: 风险与范围, focus: "方案是否超出本轮范围；是否破坏既有契约；有没有更小的改法" }
-        - { name: 证据与验证, focus: "验证手段是否真能证明假设成立或被证伪；方案里有没有未经核实的事实" }
+        - { name: Plan soundness, focus: "does the plan really close the gap intake identified; are the files to change, the verification and the rollback spelled out clearly" }
+        - { name: Risk and scope, focus: "does the plan go beyond this round's scope; does it break existing contracts; is there a smaller way to do it" }
+        - { name: Evidence and verification, focus: "does the verification really prove the hypothesis holds or is falsified; does the plan contain facts that were never checked" }
     branch: { pass: change, fail: plan }
 
-  # 实施：严格按评审通过的方案改，最小变更，不顺手重构。
+  # Implementation: change strictly as the reviewed plan says, keep the change minimal, no opportunistic refactoring.
   - id: change
     skill: build
     outputs: [change.yaml]
@@ -58,13 +67,15 @@ units:
     retry: 1
     branch: { pass: verify, fail: rollback }
 
-  # 平台自验：typecheck + test 由平台执行、平台读退出码 —— 唯一不靠 Agent 自报的绿灯。
+  # Platform self-check: typecheck + test run by the platform, exit code read by the platform — the only green
+  # light that does not rest on the Agent's own say-so.
   - id: verify
     run: platform check tests_pass
     branch: { pass: eval, fail: change }
 
-  # 同尺复测：用 baseline 那把尺子复测 candidate，给出「假设成立 / 被证伪 / 证据不足」。
-  # 被证伪不许原地打转 —— 交给下一步分类决定返工还是收工。
+  # Like-for-like re-measurement: re-measure the candidate with the baseline's ruler and report "hypothesis
+  # holds / falsified / not enough evidence".
+  # Being falsified does not mean spinning in place — hand it to the next step to sort out rework or wrap-up.
   - id: eval
     skill: evaluate
     outputs: [eval.yaml]
@@ -72,7 +83,8 @@ units:
     retry: 1
     branch: { pass: review }
 
-  # 改动评审：跨 Agent 评审团看真实 diff，只回答「这步能不能过」；通过时签下自己看过的那份 diff 作为可提交范围。
+  # Change review: a cross-Agent panel reads the real diff and answers only "can this step pass"; when it passes
+  # it signs off on the diff it read as the committable range.
   - id: review
     judge: panel
     panel:
@@ -81,22 +93,25 @@ units:
       max_diff_chars: 200000
       max_backtracks: 1
       reviewers:
-        - { name: 正确性与契约, focus: "是否真解决了 intake 认定的缺口；失败路径是否正确；有无破坏既有契约" }
-        - { name: 回归与范围, focus: "是否有回归风险；改动是否超出方案声明的范围；有没有无关重构" }
-        - { name: 证据与测试, focus: "改前改后是否同尺对比；新增行为是否有测试覆盖；有无未证伪的乐观断言" }
+        - { name: Correctness and contracts, focus: "does it really close the gap intake identified; are the failure paths correct; does it break existing contracts" }
+        - { name: Regression and scope, focus: "is there a regression risk; does the change go beyond the scope the plan declares; is there unrelated refactoring" }
+        - { name: Evidence and tests, focus: "is this a like-for-like before/after comparison; is the new behaviour covered by tests; are there optimistic claims that were never falsified" }
     branch: { pass: commit, fail: rollback }
 
-  # 回退：平台自带命令。只回退开跑后才变脏的路径（已跟踪文件从 HEAD 恢复，新文件进隔离目录不删，历史不动）。
+  # Rollback: a built-in platform command. It reverts only paths that went dirty after the run started (tracked
+  # files restored from HEAD, new files moved to a quarantine directory rather than deleted, history untouched).
   - id: rollback
     run: platform rollback
     branch: { pass: report }
 
-  # 提交：只 stage 评审团签下的写集；平台每步围栏随后再核一遍 —— 提交的文件必须全在写集内，越界即失败。
+  # Commit: stage only the writeset the panel signed off; the platform's per-step fence re-checks it afterwards —
+  # every committed file must sit inside the writeset, and stepping outside it fails the run.
   - id: commit
-    run: 'platform commit --message "self-evolve: 自进化（评审团签署写集）"'
+    run: 'platform commit --message "self-evolve: self-evolution (panel-signed writeset)"'
     branch: { pass: report }
 
-  # 报告：结论 + 证据 + 遗留问题；走了回退的必须写明「已回退、未提交」。
+  # Report: verdict + evidence + leftovers; a run that went through rollback must state "rolled back, nothing
+  # committed".
   - id: report
     skill: experience-log
     outputs: [report.yaml]

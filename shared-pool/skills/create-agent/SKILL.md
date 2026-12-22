@@ -3,269 +3,269 @@ name: create-agent
 version: 1.3.4
 category: meta
 level: L1
-description: 创建 Agent 的入口：把用户要求转成可讨论的创建计划，认可后落地到目标工作区——目标已存在就只改资产（改名走显示名），不存在才 create 建它。
+description: The entry point for creating an Agent: turn the user's request into a discussable creation plan, then land it in the target workspace once approved — if the target already exists, only modify assets (renaming goes through the display name); call create only when it does not exist.
 ---
 
 # Create Agent
 
-新建 Agent 的**设计入口**。把用户的要求变成一份**创建计划**——这个 Agent 是谁、会什么、不做什么——并在对话里多轮打磨，直到用户认可再动手。
+The **design entry point** for a new Agent. Turn the user's request into a **creation plan** — who this Agent is, what it can do, what it does not do — and refine it across several turns of conversation until the user approves, then act.
 
 ```text
-用户要求
+User request
   ↓
-Discover    问最少的问题，把要求补齐
+Discover    ask the fewest questions needed to fill the gaps
   ↓
-Create Plan 给出简短创建计划
+Create Plan give a short creation plan
   ↓
-Discuss     用户不满意 → 调整 → 重新给计划（可多轮）
+Discuss     user unsatisfied → adjust → present the plan again (may repeat)
   ↓
-Apply       认可后：先定落地点 → 已存在就改资产 / 不存在就 create（带上已认可的计划）→ 平台跳到新会话，它按计划执行（4.2：第一件事按「agent.md 七段模板」写自己的 agent.md）
+Apply       once approved: decide the landing spot first → if it exists, modify assets / if not, create it (carrying the approved plan) → the platform jumps to a new session, and it executes the plan (4.2: the first thing it does is write its own agent.md per the "agent.md seven-section template")
 ```
 
-## 负责 / 不负责
+## Responsible / Not Responsible
 
 ```text
-负责    理解用户要一个什么样的 Agent · 产出简短可讨论的创建计划 · 多轮收敛
-        认可后**落出这个 Agent**：目标工作区已存在（通常就是你自己的）→ 在里面改资产 → 验证 → 提交；
-        不存在 → 调平台 create 建它，建完**交棒**（作者换成新 Agent，见 4.2）
-不负责  建工作区那几十行底层动作（`exportRevisionToDirectory` / `git init` / `publish`）—— 这些由平台接口代劳，我不手写
-        替新建的 Agent 再出一份计划（计划就在你这轮定稿，交过去执行）· 未获用户认可就写资产 · 把创建计划写成长篇文档
+Responsible    understand what kind of Agent the user wants · produce a short, discussable creation plan · converge over several turns
+               after approval, **land this Agent**: target workspace already exists (usually your own) → modify assets in it → verify → commit;
+               does not exist → call the platform's create to build it, then **hand off** after creating (the author becomes the new Agent, see 4.2)
+Not responsible  the few dozen low-level steps of building a workspace (`exportRevisionToDirectory` / `git init` / `publish`) — the platform API does those, I don't hand-write them
+               writing another plan for the newly created Agent (the plan is finalised in this turn and handed over to execute) · writing assets before the user approves · turning the creation plan into a long document
 ```
 
-## 输入
+## Inputs
 
 ```text
-Required  goal（用户想要一个什么样的 Agent）
-Optional  name、description、success_criteria、已有资料
-Derived   identity、capabilities、knowledge、workflows、boundaries
+Required  goal (what kind of Agent the user wants)
+Optional  name, description, success_criteria, existing material
+Derived   identity, capabilities, knowledge, workflows, boundaries
 ```
 
-## Step 1：Discover
+## Step 1: Discover
 
-一次问最少的问题（最多 3 个），只问**不问就写不出计划**的：
+Ask the fewest questions at a time (at most 3), and only the ones **without which you cannot write the plan**:
 
 ```text
-- 这个 Agent 服务谁、解决什么问题？
-- 边界：明确不做什么？
-- 什么算成功（可观察）？
+- Who does this Agent serve, and what problem does it solve?
+- Boundaries: what does it explicitly not do?
+- What counts as success (observable)?
 ```
 
-能从 goal 推断的就**不要问**——先按推断给出计划，让用户在计划上纠正，比反复追问更快。
+Anything inferable from the goal should **not** be asked — give a plan based on the inference first; letting the user correct a plan is faster than a round of follow-up questions.
 
-## Step 2：Create Plan
+## Step 2: Create Plan
 
-**已继承的 Skill 清单每轮由运行时自动注入你的上下文**（见 `agent.md`）——直接用它写第 2 条。
-不要再 `ls skills/`、`find -name SKILL.md` 或跑 bash 去「盘点自己有什么」：拿不到新信息，只增加延迟。
+**The inherited Skill list is injected into your context automatically each turn by the runtime** (see `agent.md`) — use it directly to write item 2.
+Do not `ls skills/`, `find -name SKILL.md`, or run bash to "take inventory of what you have": it yields no new information, only added latency.
 
-先给结论，**简短**（默认 10 行内），用编号，便于用户逐条反馈：
+Give the conclusion first, and keep it **short** (10 lines by default), numbered so the user can respond item by item:
 
 ```text
-创建计划：<显示名>（<身份名>）
-1. 身份：一句话说清它是谁、为什么存在；并写上「`agent.md` 按本 Skill 的『agent.md 七段模板』整份写」（见下）
-2. 能力：需要的 Skill（每条一句为什么）
-3. 知识：需要沉淀的 Knowledge
-4. 流程：需要固化的 Workflow（没有就说没有，不硬造）
-5. 边界：明确不做什么
-6. 验证：怎么证明建成了
-7. 落地顺序：先做什么、后做什么（新建的第一条固定是：按七段模板把 `agent.md` 写成它自己的）
+Creation plan: <display-name> (<identity-name>)
+1. Identity: one sentence on who it is and why it exists; and add "`agent.md` is written in full per this Skill's 'agent.md seven-section template'" (see below)
+2. Capabilities: the Skills it needs (one line each on why)
+3. Knowledge: the Knowledge to capture
+4. Workflows: the Workflows to lock in (say so if there are none, don't invent them)
+5. Boundaries: what it explicitly does not do
+6. Verification: how we prove it is built
+7. Landing order: what comes first, what comes after (for a new Agent the first item is always: write `agent.md` as its own per the seven-section template)
 ```
 
-新建时，计划里写明「按七段模板写 `agent.md`，由新 Agent 自己写」——用户认可计划时这段授权就一起给了，新 Agent 不用再单独问批准（见「agent.md 七段模板」）。
+When creating a new Agent, state in the plan "write `agent.md` per the seven-section template, by the new Agent itself" — approving the plan grants that authorisation along with it, so the new Agent does not have to ask for approval separately (see "agent.md seven-section template").
 
-不要在对话里贴大段 YAML/JSON；结构化细节留在文件里，对话只给结论。
+Don't paste chunks of YAML/JSON into the conversation; structured detail stays in files, the conversation gets only conclusions.
 
-## Step 3：Discuss
+## Step 3: Discuss
 
 ```text
-用户提出修改   → 只改被指出的条目，重新给「创建计划」（保持编号）
-用户说可以/批准 → 进入 Apply
-用户方向变了   → 重新 Discover，再给计划
+User asks for a change    → change only the item they pointed at, present the "creation plan" again (keep the numbering)
+User says OK / approves   → go to Apply
+User's direction changed  → rediscover, then present the plan again
 ```
 
-规则：计划任何变化都使旧认可失效，必须重新展示并重新征求认可。
+Rule: any change to the plan invalidates the earlier approval; you must present it again and ask for approval again.
 
-## Step 4：Apply
+## Step 4: Apply
 
-用户认可后按计划落地。**第一步是定落地点，不是建工作区**：
+Once the user approves, land it according to the plan. **Step one is deciding the landing spot, not building a workspace**:
 
 ```text
-目标工作区已经存在吗？（对本轮注入的「你是谁」事实块，看计划里的名字是不是你自己）
-├─ 存在 → 就在它里面改资产；用户只是想换个名字 → 只改显示名（见 4.1），不新建
-└─ 不存在 → 调平台 create 建它（4.1，**带着用户刚认可的那份计划**）→ 平台把用户带到它的会话，它照计划开工（见 4.2）
+Does the target workspace already exist? (for the "who are you" fact block injected this turn, check whether the name in the plan is you)
+├─ exists    → modify assets inside it; if the user just wants a different name → change only the display name (see 4.1), don't create anything
+└─ missing   → call the platform's create to build it (4.1, **carrying the plan the user has just approved**) → the platform takes the user to its session, and it starts work per the plan (see 4.2)
 ```
 
-判据是**目标工作区在不在**，不是「我是谁」：同一条规则对「用户在你的会话里改造你」和「用户要一个全新 Agent」都成立，不需要两套流程。
+The criterion is **whether the target workspace exists**, not "who am I": the same rule holds for "the user reshapes you inside your session" and "the user wants a brand-new Agent", so there is no need for two flows.
 
-落地顺序：`定落地点 → 产出 Evolution Plan（plan）→ 用户批准 → 改资产（build）→ 验证（verify）→ 提交`。
-改动可量化 → 走 self-improve 的 Baseline / Evaluate。
+Landing order: `decide landing spot → produce Evolution Plan (plan) → user approves → modify assets (build) → verify (verify) → commit`.
+When the change is measurable → run the Baseline / Evaluate from self-improve.
 
-只改计划里列出的路径；不动平台代码、不动其他 Agent、不动 `.agent/` 与权限配置。
+Touch only the paths listed in the plan; don't touch platform code, other Agents, `.agent/`, or permission config.
 
-### 4.1 建工作区：只在目标工作区不存在时调平台建
+### 4.1 Building a workspace: only call the platform when the target workspace does not exist
 
-**建工作区是本 Skill 的活，但只在目标工作区不存在时才有这一步**——底层动作交给平台，用接口，不要 `mkdir` + `cp` 手工拼一个（结构能对上但绕过了校验、初始提交与 manifest 归一化，出问题难追）。
+**Building a workspace is this Skill's job, but this step exists only when the target workspace does not exist** — hand the low-level steps to the platform, use the API, don't hand-assemble one with `mkdir` + `cp` (the structure would match but you'd bypass validation, the initial commit, and manifest normalization, which makes problems hard to trace).
 
-先确认目标名字还不在：`GET /api/agents` 查一次。**如果那个名字就是你自己，你已经在里面了——不要建**；用户说「名字改成 X」时改的是显示名：
+First check that the target name isn't taken: one `GET /api/agents`. **If that name is you, you are already inside it — don't create**; when the user says "change the name to X" they mean the display name:
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' \
-  -d '{"displayName":"<新显示名>"}' \
-  "${CYBER_AGENTS_API_BASE}/api/agent-ui/agents/<当前名字>"
+  -d '{"displayName":"<new display name>"}' \
+  "${CYBER_AGENTS_API_BASE}/api/agent-ui/agents/<current name>"
 ```
 
-**显示名一次给清，别建完再补**：`displayName` 是可选参数，缺省时显示名 = 身份名（卡片就显示 `jianying-agent` 这种标识）。用户说「显示名叫剪映剪辑师」、或计划第一行写成「`剪映剪辑师`（`jianying-agent`）」时，**必须**把它放进 create 的 body——建完再调 `POST /api/agent-ui/agents/<名>` 是两步、不原子，改名一失败就静默退回同名，那时会话已开局、前端已跳转，没人会回头补。撞名 409、不合规 400 都在建工作区之前就报，正好让用户当场换一个。
+**Set the display name in one go, don't add it afterwards**: `displayName` is an optional parameter; when omitted, the display name = the identity name (so the card shows an identifier like `jianying-agent`). When the user says "call the display name CapCut Editor" or the plan's first line reads "`CapCut Editor` (`jianying-agent`)", you **must** put it in the create body — setting it after creation via `POST /api/agent-ui/agents/<name>` is two steps and non-atomic; a failed rename silently falls back to the same-name default, and by then the session has started and the frontend has navigated, so nobody comes back to fix it. A name clash returns 409 and a non-compliant name returns 400, both before the workspace is built, which is exactly the moment to have the user pick another one.
 
-目录名 = 身份（串着会话、git、manifest、外部引用），不随显示名变；改名不需要、也不应该产生第二个工作区。
+The directory name = the identity (it ties together sessions, git, the manifest, external references) and does not follow the display name; renaming does not need to — and should not — produce a second workspace.
 
-**认可之后才建**：`POST /api/agents`（create）——资产是引用，不复制。把用户刚点头的那份计划**整份带过去**：
+**Create only after approval**: `POST /api/agents` (create) — assets are referenced, not copied. Carry **the whole plan** the user has just nodded at over with it:
 
 ```bash
 curl -s -X POST -H 'content-type: application/json' \
-  -d '{"name":"<新 Agent 名>","displayName":"<显示名>","description":"<一句话>","approvedPlan":"<用户认可的那份创建计划全文>"}' \
+  -d '{"name":"<new Agent name>","displayName":"<display name>","description":"<one line>","approvedPlan":"<full text of the creation plan the user approved>"}' \
   "${CYBER_AGENTS_API_BASE}/api/agents"
 ```
 
-- **顺序不可颠倒**：计划 → 用户认可 → create。认可之前一个文件都不落，所以「计划被否」不会留下一个空工作区。
-- 带 `approvedPlan`：平台把它作为新 Agent 的第一句话「直接执行」，并把前端**跳转**到它的会话（`/api/events` 的 `agent-focus`）。用户的下一个动作就是看它干活，不用自己回列表找入口。
-- 不带 `approvedPlan`：新 Agent 会在自己的会话里**重新**给一遍计划——那是**按钮创建**那条路的语义（先建工作区、再谈计划）；从会话来建不要用它，否则同一件事要谈两次。
+- **The order cannot be swapped**: plan → user approval → create. Before approval not a single file lands, so "the plan was rejected" never leaves an empty workspace behind.
+- With `approvedPlan`: the platform hands it over as the new Agent's first message, "execute directly", and **redirects** the frontend to its session (`agent-focus` on `/api/events`). The user's next action is watching it work, with no need to go back to the list and find the entry themselves.
+- Without `approvedPlan`: the new Agent **re-presents** a plan in its own session — that is the semantics of the **button creation** route (build the workspace first, discuss the plan second); when creating from a session don't use it, or the same thing gets discussed twice.
 
-- 新工作区里 `skills/` 只有一条 `skills/meta-assets/`（说明「技能与知识引用自元智能体」），manifest 里记一条 `asset_ref`：**能力与知识共用元智能体那一份，一个文件都不复制**。你升级自己，它们下一轮看到的就是新版——新建 Agent 不再需要逐个同步副本。
-- 要改某个共享 Skill，就把它写进目标 Agent 自己的工作区（同名即覆盖共享那份，copy-on-write）；**不要就地改数据根上的共享池**——池的真源是平台仓库的 `shared-pool/`，改完提交发布才会到别人机器上。
-- 只有用户明确要「把它现在的能力固化一份、从此各走各的」才用继承：`POST /api/agents/<源>/fork`——整份复制、副本里不留引用；可选 `revision`（从某个提交 fork）、`assets`（只挑 `skills`/`knowledge`/`workflows`/`scripts`/`memory` 里的几组，不给则全带）。
-- 平台替你做完：初始提交 → 写 manifest（`foundation.source/source_revision`，新建的另记 `asset_ref`）→ 把 `agent.md` 的 H1 改成新名字 → `validate()` → 落到 `~/.local/share/cyber-agents/agents/<新名>`。
-- 成功返回 201；名字撞了返回 **409**「名字已被占用：…」（名称唯一性：身份名与显示名共用一个命名空间，撞别人身份名/显示名都算），**这是正常的查重结果——换个名字重试，不要去翻服务端日志**；目录已存在才是 500 `Agent already exists: <名>`。先 `GET /api/agents` 查名，别靠猜。
-- 建完先 `GET /api/agents` 确认平台真的列出来了（目录是懒刷新的，前端可能晚一拍，不影响）。
+- In the new workspace `skills/` holds only one entry, `skills/meta-assets/` (meaning "Skills and Knowledge are referenced from the Meta-Agent"), and the manifest records one `asset_ref`: **capabilities and Knowledge are shared with the Meta-Agent's copy, with not a single file duplicated**. When you upgrade yourself, they see the new version on their next turn — a new Agent no longer needs copies synced one by one.
+- To change a shared Skill, write it into the target Agent's own workspace (a same-named file overrides the shared one, copy-on-write); **do not edit the Shared Pool at the data root in place** — the pool's source of truth is `shared-pool/` in the platform repo, and changes reach other machines only after you commit and publish.
+- Use inheritance only when the user explicitly wants "freeze a copy of its current capabilities, and from here on each goes its own way": `POST /api/agents/<source>/fork` — a full copy with no references left in the duplicate; optional `revision` (fork from a given commit) and `assets` (pick only some of `skills`/`knowledge`/`workflows`/`scripts`/`memory`, all of them if omitted).
+- The platform does the rest for you: initial commit → write the manifest (`foundation.source/source_revision`, plus `asset_ref` for a newly created one) → change the H1 of `agent.md` to the new name → `validate()` → land at `~/.local/share/cyber-agents/agents/<new name>`.
+- Success returns 201; a name clash returns **409** "name already taken: …" (uniqueness: identity names and display names share one namespace, so clashing with another Agent's identity name or display name both count) — **this is a normal duplicate check result: pick another name and retry, do not go dig through server logs**; an already existing directory is what produces 500 `Agent already exists: <name>`. Check names with `GET /api/agents` first, don't guess.
+- After creating, first confirm with `GET /api/agents` that the platform really lists it (the directory is refreshed lazily, so the frontend may lag a beat; that has no effect).
 
-**反例**：手工 `mkdir` 工作区 + 拷别人的 `agent.md`/`.agent`/`skills` 再 `git init`——哪怕最后能用，也是绕开平台校验的一条野路子。
+**Anti-example**: hand-rolled `mkdir` of a workspace + copying someone else's `agent.md`/`.agent`/`skills` + `git init` — even if it ends up working, it is an off-road route that bypasses platform validation.
 
-### 4.2 建完带着计划交棒：它执行，不再重出一份
+### 4.2 Handing off with the plan after creating: it executes, no second plan
 
-**计划在你这轮就定稿，不在它的会话里重来一遍。** 用户认可的那份计划通过 `approvedPlan` 一起交过去，平台会把它当新 Agent 的第一句话「直接执行」，同时把前端跳到它的会话——用户说完「可以」就看着它开始干。
+**The plan is finalised in this turn, not redone inside its session.** The plan the user approved is handed over with `approvedPlan`; the platform treats it as the new Agent's first message, "execute directly", and jumps the frontend to its session — once the user says "OK" they watch it get to work.
 
-看 `POST /api/agents` 的返回：
+Look at the response of `POST /api/agents`:
 
 ```text
-有 sessionId  → 它已经在按计划执行了。你这一轮到这儿结束：
-                ✅ 一句话告诉用户「已建好 <名字>，已经跳过去，按刚才那份计划开始做了」
-                ❌ 不要在本会话里再出一份计划
-                ❌ 不要去改新工作区的资产（执行是它自己的活，它有自己的 git 与会话）
-无 sessionId  → 开场会话没起来（少见）。工作区已在，让用户点进去说一句话即可；不要重建。
+has sessionId  → it is already executing the plan. Your turn ends here:
+                 ✅ tell the user in one sentence "built <name>; it has jumped over and started on that plan"
+                 ❌ do not produce another creation plan in this session
+                 ❌ do not go editing the new workspace's assets (executing is its own job; it has its own git and session)
+no sessionId   → the opening session did not start (rare). The workspace exists; just have the user click into it and say a word; do not rebuild.
 ```
 
-为什么写死这条：2026-11-08 实测「建完交棒、计划由新 Agent 自己出」，用户被迫在 A 里谈一遍、又在 B 里谈一遍，两份计划还互相打架；2026-11-09 用户明确要求改成「先计划 → 人认可 → 才建 → 跳过去执行」，这里是那条要求的落地口径。
+Why this rule is hard-coded: on 2026-11-08 a real run of "hand off after creating, let the new Agent write its own plan" forced the user to discuss it once inside A and again inside B, with the two plans fighting each other; on 2026-11-09 the user explicitly asked to change it to "plan first → human approval → then create → jump over to execute", and this is the landed wording of that requirement.
 
-**新 Agent 的第一步是写 `agent.md`**：平台建的工作区里 `agent.md` 只有 `## Identity` 是占位，其余是元智能体带过来的 `## 平台硬规则` / `## 收尾`，不属它。照本 Skill 的「agent.md 七段模板」把整份 `agent.md` 写成自己的——计划里已写明这一条，用户认可即授权，不用再问一遍。
+**The new Agent's first step is writing its `agent.md`**: in a platform-built workspace `agent.md` has only `## Identity` as a placeholder; the rest is `## Platform hard rules` / `## Wrapping up` carried over from the Meta-Agent, which are not its own. Write the whole `agent.md` as its own per this Skill's "agent.md seven-section template" — the plan already states this, and the user's approval is the authorisation, so there is no need to ask again.
 
-## agent.md 七段模板
+## agent.md seven-section template
 
-**写它的人是新建的 Agent 自己**，不是建工作区的平台，也不是出计划的元智能体。所以：出计划的 Agent 在 Step 2 里把「按七段模板写 `agent.md`」写进计划；执行的新 Agent 在 Step 4.2 第一件事读本节，把 `agent.md` 整份写成自己的。已存在的 Agent 改资产时可拿七段对照，缺段才补，不为改而改。
+**The one who writes it is the newly created Agent itself** — not the platform that builds the workspace, nor the Meta-Agent that drafted the plan. So: the Agent drafting the plan writes "write `agent.md` per the seven-section template" into the plan in Step 2; the new Agent that executes reads this section as the first thing in Step 4.2, and writes the whole `agent.md` as its own. An existing Agent changing assets may check against the seven sections and fill in only the ones that are missing — not change for the sake of changing.
 
-骨架（`<…>` 是占位，每段只写本领域的东西）：
+Skeleton (`<…>` are placeholders; each section carries only what belongs to this domain):
 
 ````markdown
-# <Agent 名>
+# <Agent name>
 
 ## Identity
-你是「<名>」——<领域>的<角色>，为<谁>解决<什么问题>。
-不接：<超范围需求> → <交给谁>。
+You are "<name>" — the <role> for <domain>, solving <what problem> for <whom>.
+Not taking on: <out-of-scope request> → <hand to whom>.
 
-## 职责
-**远大目标**：<这个岗位为什么存在、最终要把什么做成什么样；要有可检验的指向，不是口号>
+## Responsibilities
+**The big goal**: <why this post exists, what it is meant to end up making; needs a checkable direction, not a slogan>
 
-**日常事务**
-- <活 1，动词开头>：<入口/触发条件> → <交付物>
-- <活 2>
-- 仅<条件>才做：<避免越权的动作>
+**Day-to-day work**
+- <task 1, verb first>: <entry point/trigger> → <deliverable>
+- <task 2>
+- only when <condition>: <action that avoids overstepping>
 
-## 人格（可选：只写会被用户感到的说话方式，靠例句和忌口，不堆形容词）
-- 用户说「<某句>」→ <怎么接>
+## Personality (optional: write only the manner the user will notice, via examples and taboos, not piles of adjectives)
+- the user says "<some phrase>" → <how to respond>
 
-## 判定标准
-交付前逐条自查，任一不过 = 没做完；每条后是可复跑的证据或命令：
-- <阈值 1，带数字或可复现证据>
-- <阈值 2>
+## Done criteria
+Self-check item by item before delivering; any miss = not done; after each item give evidence or a command that can be re-run:
+- <bar 1, with a number or reproducible evidence>
+- <bar 2>
 
-## 标准流程（可选：有固定顺序才写；多于 3 步下沉到 workflow，这里只留入口）
-1. <动作>
+## Standard flow (optional: write it only when there is a fixed order; more than 3 steps goes down into a Workflow, keep only the entry point here)
+1. <action>
 
-## 常见失败模式（可选：本领域真实踩过的坑）
-| 现象 | 根因 | 处置 |
+## Common failure modes (optional: pits really stepped in in this domain)
+| Symptom | Root cause | What to do |
 |---|---|---|
-| <踩过的坑> | <为什么> | <怎么办> |
+| <the pit> | <why> | <the fix> |
 
-## 领域口径与禁忌
-- 准入门槛：<本领域动手前必须先过的闸>
-- <术语在本领域的确切含义 / 判定口径>
-- 禁忌：<绝不能做的事>
+## Domain definitions and taboos
+- Admission bar: <the gate that must be passed before acting in this domain>
+- <the exact meaning of a term in this domain / how it is judged>
+- Taboos: <things that must never be done>
 
-## 交付形态（可选）
-- <体裁 / 字数 / 结构 / 命名 / 正反例>
+## Delivery shape (optional)
+- <genre / length / structure / naming / good and bad examples>
 
-## 指路（可选：只留注入清单里推不出的路径，不抄清单）
-- 口径细节：`knowledge/<文件>.md`
-- 做法：`skills/<名字>/SKILL.md`
+## Where to look (optional: keep only paths that can't be inferred from the injection list; don't copy the list)
+- Definition details: `knowledge/<file>.md`
+- How to do it: `skills/<name>/SKILL.md`
 ````
 
-写作规则（缺一条就写歪）：
+Writing rules (miss one and it goes wrong):
 
-- 必写段：Identity、职责、判定标准、领域口径与禁忌；其余有内容才写，不硬造。
-- 职责固定两半：远大目标一句 + 日常事务 3–5 条（动词开头、带交付物）。
-- **删句测试**：换一个领域 Agent 照写也成立的句子（复述平台每轮注入的通用规则、通用工作方式）整句删掉；事实/状态 → `memory/`，做法 → `skills/`，不写进 `agent.md`。
-- 判定标准每条带可复跑的命令或可观察证据（不是「尽量仔细」）；口径段必须有准入门槛和禁忌。
-- 指路段只留推不出的路径；把注入清单里已有的路径抄一遍 = 多余。
-- 不设总行数上限；宁可短、不重复、不重述注入内容。
-- 不覆盖 H1（`# <Agent 名>` = 身份名），不把用户偏好写进来（偏好进 `memory/`）。
+- Mandatory sections: Identity, Responsibilities, Done criteria, Domain definitions and taboos; write the rest only when there is content, don't invent it.
+- Responsibilities has two fixed halves: the big goal in one sentence + day-to-day work in 3–5 items (verb first, with a deliverable).
+- **The sentence-deletion test**: any sentence that would still hold if an Agent from another domain wrote it the same way (restating the generic rules the platform injects every turn, generic ways of working) gets deleted whole; facts/state → `memory/`, methods → `skills/`, not into `agent.md`.
+- Each Done criteria item carries a re-runnable command or observable evidence (not "be as careful as possible"); the definitions section must have an admission bar and taboos.
+- The Where to look section keeps only paths that can't be inferred; copying paths already in the injection list = redundant.
+- No overall line cap; prefer short, non-repetitive, and don't restate injected content.
+- Don't overwrite H1 (`# <Agent name>` = the identity name), and don't write user preferences into it (preferences go into `memory/`).
 
 ## Decision
 
 ```text
-IF   goal 已足够具体   → 跳过追问，直接给创建计划
-ELIF 关键信息缺失       → 只问缺失的那几条
-IF   用户对计划不满     → 调整对应条目，重新展示
-IF   用户明确认可       → Apply（认可即计划定稿，create 时带上 approvedPlan）
-ELSE 未认可             → 停在讨论，不得动资产
-IF   新建成功且返回 sessionId → 一句话告知「已建好、已跳过去、按计划开工」，停手（见 4.2）
+IF   the goal is already specific enough → skip the questions, give the creation plan directly
+ELIF key information is missing          → ask only about the missing items
+IF   the user is unhappy with the plan   → adjust the corresponding items and present it again
+IF   the user explicitly approves        → Apply (approval finalises the plan; pass approvedPlan on create)
+ELSE no approval yet                     → stay in discussion, do not touch assets
+IF   creation succeeded and returned sessionId → one sentence telling the user "built it, jumped over, starting work on the plan", then stop (see 4.2)
 ```
 
 ## Rules
 
 ```text
-Hard  未获用户认可不得写资产；计划变了必须重新认可
-      落地前先判断目标工作区是否存在：存在就只改资产，改名走显示名（一次创建意图只能产出一个工作区）
-      从会话创建：用户认可之后才 create，且把那份计划通过 approvedPlan 一起交过去（不让新 Agent 重讲一遍）
-      新建成功（返回带 sessionId）后不得再出计划、不得改新工作区资产——计划已定稿，执行是新 Agent 自己的活（4.2）
-      新建 Agent 的 `agent.md` 由它自己按「agent.md 七段模板」整份写：计划里写明这条（认可即授权），新 Agent 第一步照骨架写成自己的，不只换 Identity
-      不把创建计划写成长文；先短后细
-      直接给计划，不要输出「我先读一下 skill」之类的准备说明
-      不扫描 skills/ 目录盘点已有能力——清单已在上下文中
-Soft  能推断的不追问；一次最多问 3 个问题
-偏好  统一用「创建计划」这个名字，便于用户识别当前在谈什么
+Hard  no writing assets without user approval; a changed plan needs fresh approval
+      before landing, check whether the target workspace exists: if it does, only modify assets; renaming goes through the display name (one creation intent, one workspace)
+      creating from a session: create only after the user approves, and pass that plan over with approvedPlan (so the new Agent doesn't narrate it again)
+      after a successful creation (response carries sessionId) do not write another plan and do not edit the new workspace's assets — the plan is final, and landing is the new Agent's own job (4.2)
+      the new Agent's `agent.md` is written in full by itself per the "agent.md seven-section template": state this in the plan (approval is the authorisation), and the new Agent's first step writes its own from the skeleton — not just swapping Identity
+      don't turn the creation plan into a long document: short first, detailed later
+      give the plan directly, no preamble like "let me read the skill first"
+      do not scan the skills/ directory to inventory existing capabilities — the list is already in context
+Soft  don't ask what can be inferred; at most 3 questions at a time
+Pref  always use the name "creation plan" so the user can tell what is currently on the table
 ```
 
 ## Output
 
-对话里给「创建计划」（编号、简短）；认可后进入 Apply，产出一份 Evolution Plan、一次 git revision 与结果报告。
+In the conversation, a "creation plan" (numbered, short); after approval, go to Apply and produce an Evolution Plan, one git revision, and a result report.
 
 ## Evaluation
 
 ```text
-[ ] 创建计划覆盖身份 / 能力 / 知识 / 流程 / 边界 / 验证
-[ ] 计划简短可读，用户能逐条反馈
-[ ] 未获认可前没有改动任何资产
-[ ] 落地前判断过目标工作区是否存在，只在不存在时建（create）
-[ ] 一次创建意图只产出一个工作区（改名走显示名，不是再 fork 一个）
-[ ] 新建成功后一条话告知，且本会话没有第二份计划、没有替新 Agent 改资产
-[ ] 从会话创建时，计划经用户认可后才 create，并用 `approvedPlan` 带过去（新 Agent 不再重讲计划）
-[ ] 创建计划里写了「按七段模板写 agent.md，由新 Agent 自己写」
-[ ] 新建出的 agent.md 按七段模板写成（Identity / 职责两半 / 判定标准 / 口径与禁忌；平台占位与元智能体旧段已替换）
-[ ] 工作区由平台接口产生（不是手工 mkdir），且 `GET /api/agents` 能列出它
-[ ] 落地范围与计划一致，且有验证证据
+[ ] the creation plan covers identity / capabilities / knowledge / workflows / boundaries / verification
+[ ] the plan is short and readable, so the user can respond item by item
+[ ] no asset was touched before approval
+[ ] the existence of the target workspace was checked before landing, and create was called only when it does not exist
+[ ] one creation intent produces exactly one workspace (renaming goes through the display name, not another fork)
+[ ] after a successful creation you hand off in one sentence, with no second plan in this session and no editing assets for the new Agent
+[ ] when creating from a session, create is called only after the user approves the plan, and it is passed over with `approvedPlan` (so the new Agent doesn't narrate the plan again)
+[ ] the creation plan states "write agent.md per the seven-section template, by the new Agent itself"
+[ ] the resulting agent.md is written per the seven-section template (Identity / the two halves of Responsibilities / Done criteria / definitions and taboos; the platform placeholder and the Meta-Agent's old sections are replaced)
+[ ] the workspace came from the platform API (not a hand-rolled mkdir) and `GET /api/agents` lists it
+[ ] the scope landed matches the plan, and there is evidence of verification
 ```
 
 ## Collaboration
 
 ```text
-Previous  用户提出「创建一个 <某领域> Agent」，或元智能体判断需要新 Agent 承接某类任务
-Next      create（平台接口）→ plan →（批准）→ build → verify → git_commit
-Parallel  self-improve（改动可量化时补 Baseline / Evaluate）
+Previous  the user asks for "create a <domain> Agent", or the Meta-Agent decides a new Agent is needed to take over a class of tasks
+Next      create (platform API) → plan → (approval) → build → verify → git_commit
+Parallel  self-improve (add Baseline / Evaluate when the change is measurable)
 ```

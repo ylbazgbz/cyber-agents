@@ -2,104 +2,104 @@
 name: skill-ops
 version: 2.0.0
 category: meta
-description: 建、改、验、退役 Skill 的唯一流程：先判定该不该建，再按 _spec 十维写，写完用真实任务复测、留改前改后对比，最后版本化或退役。当用户说「把这个做法存成技能」「这个技能不好使」「技能重复了要不要合」「过一遍技能」时用本技能。
+description: The one and only flow for creating, changing, verifying, and retiring Skills: first decide whether it should exist, then write it against the ten dimensions in _spec, then retest it on a real task and keep a before/after comparison, and finally version it or retire it. Use this Skill when the user says "save this approach as a skill", "this skill doesn't work", "these skills overlap, should they merge", or "go through the skills".
 inputs:
-  - 要沉淀的做法 / 要修的问题（来自真实任务，不是想象）
-  - 目标 Agent 工作区（缺省 = 自己）
+  - The approach to capture / the problem to fix (from a real task, not imagination)
+  - The target Agent workspace (default = yourself)
 outputs:
-  - 一份 SKILL.md（含 frontmatter），或一次明确的「不该建技能」判定
-  - 复测证据：同一目标改前 / 改后的表现对比
+  - One SKILL.md (with frontmatter), or an explicit "no skill should be created" decision
+  - Retest evidence: how the same goal performed before / after
 dependencies:
-  - skills/_spec/SKILL_SPEC.md（十维标准）、_spec/QUALITY_CHECKLIST.md、_spec/SKILL_TEMPLATE.md
-  - 单技能复测：POST /api/agents/<name>/skills/<skill>/run  {"goal":"..."}
+  - skills/_spec/SKILL_SPEC.md (the ten dimensions), _spec/QUALITY_CHECKLIST.md, _spec/SKILL_TEMPLATE.md
+  - Single-skill retest: POST /api/agents/<name>/skills/<skill>/run  {"goal":"..."}
 next_skills:
   - self-audit
   - self-improve
   - workflow-ops
 ---
 
-# Skill Ops（技能的建 / 改 / 验 / 退）
+# Skill Ops (creating / changing / verifying / retiring Skills)
 
-## 1. 三个必须先知道的事实
+## 1. Three Facts You Must Know First
 
-1. **技能 = 一个目录 + 一个 `SKILL.md`**，目录名就是技能名；`skills/_spec/` 没有 SKILL.md，不是技能。
-2. **frontmatter 只认 `name` / `description` / `version` / `category`**。缺 `description` 的技能在能力清单里是一条没有说明的条目，等于隐身。
-3. **正文就是喂给模型的提示词**：单技能运行只做「`Skill: <名>` + 正文 + `Goal:`」的拼接。所以写得抽象 = 没写；写进去的命令、判据、反例，就是模型唯一的依据。
+1. **A Skill = one directory + one `SKILL.md`**, and the directory name is the skill name; `skills/_spec/` has no SKILL.md, so it is not a Skill.
+2. **Frontmatter only recognizes `name` / `description` / `version` / `category`**. A Skill with no `description` shows up in the capability list as an unexplained entry — effectively invisible.
+3. **The body is the prompt fed to the model**: a single-skill run only concatenates "`Skill: <name>` + body + `Goal:`". So writing abstractly = writing nothing; the commands, criteria, and counter-examples you put in are the model's only basis.
 
-## 2. 该不该建（先过这一关，别跳过）
+## 2. Should It Exist? (clear this gate first, don't skip it)
 
 ```text
-同一类任务做过 3 次以上，且每次都要重新想步骤   → 建
-只是这次的特殊情况，别处用不上                 → 不建（写进 knowledge 或经验就够）
-已经有技能覆盖，只是名字不像                     → 改那个技能，不新建（重复入口比缺入口更贵）
-一次就能做完、没有稳定方法                       → 不建
+The same class of task came up 3+ times and you had to rethink the steps each time → create it
+It is just a special case of this one task, useless elsewhere                         → don't create it (writing it into knowledge or the experience log is enough)
+A Skill already covers it, only the name doesn't fit                                   → change that Skill, don't create a new one (a duplicate entrance costs more than a missing one)
+Done in one shot, with no stable method                                                → don't create it
 ```
 
-**判据**：新建技能必须能说出「下次什么情况下该用它」，说不出就不建。
+**Criterion**: a new Skill must be able to say "in what situation is this used next time"; if it cannot, don't create it.
 
-## 3. 写（按 _spec 十维，至少 8 维）
+## 3. Writing (per the ten dimensions of _spec, at least 8 of them)
 
-`skills/_spec/SKILL_SPEC.md` 要求的十维：Scope / Input / Reasoning / Process / Decision / Rules / Examples / Output / Evaluation / Collaboration。
-落到文件里的最小骨架：
+The ten dimensions required by `skills/_spec/SKILL_SPEC.md`: Scope / Input / Reasoning / Process / Decision / Rules / Examples / Output / Evaluation / Collaboration.
+The minimal skeleton that goes into the file:
 
 ```markdown
 ---
-name: <目录名一致>
+name: <matches the directory name>
 version: 1.0.0
 category: <ops|meta|domain|...>
-description: <一句话说清干什么 + 什么时候触发；要能被别人看懂才选得对>
-inputs: [...]        # 必需 / 可选 / 从哪来
-outputs: [...]       # 稳定结构，不是「一份报告」这种含糊话
-dependencies: [...]  # 命令、路径、前置资产
-next_skills: [...]   # 干完之后通常接哪个技能
+description: <one line on what it does + when it triggers; must be understandable so others pick it correctly>
+inputs: [...]        # required / optional / where they come from
+outputs: [...]       # a stable structure, not vague phrasing like "a report"
+dependencies: [...]  # commands, paths, prerequisite assets
+next_skills: [...]   # which skill usually follows when this one is done
 ---
 
-## 是什么 / 不是什么      ← Scope：负责与不负责必须各写一条
-## 步骤                  ← Process：能照着做，每步带命令或判据
-## 判断                  ← Decision：IF → THEN → ELSE，写真实分支
-## 硬约束                ← Rules：不可越界的几条
-## 验收                  ← Evaluation：怎么算做到了（可复跑）
-## 坑 / 反例              ← Examples：踩过的具体例子
+## What It Is / Is Not   ← Scope: one line each for responsible and not responsible
+## Steps                  ← Process: followable, every step with a command or a criterion
+## Decision               ← Decision: IF → THEN → ELSE, with real branches
+## Hard Constraints       ← Rules: the few lines that must not be crossed
+## Acceptance             ← Evaluation: how you know it was done (re-runnable)
+## Traps / Anti-Examples ← Examples: concrete cases you actually hit
 ```
 
-**判据**：把「步骤」给别人照做能复现，把「验收」给自己能判对错。做不到这两条，就是还没写完。
+**Criterion**: hand the "Steps" to someone else and they can reproduce it; hand the "Acceptance" to yourself and you can judge right from wrong. If neither holds, it is not finished.
 
-## 4. 验（没验过就不算沉淀）
+## 4. Verify (no verification means it is not captured yet)
 
 ```sh
-# 单技能跑一次：拿一个真实目标，看它是否真能产出可用结果
+# run the skill once: take a real goal and see whether it really produces a usable result
 curl -s -X POST "${CYBER_AGENTS_API_BASE}/api/agents/<name>/skills/<skill>/run" \
-  -H 'content-type: application/json' -d '{"goal":"<真实目标>"}' | head -40
+  -H 'content-type: application/json' -d '{"goal":"<real goal>"}' | head -40
 ```
 
-- **改前先跑一次记下结果，改后再跑同一个目标**——没有改前记录就不是改进，只是改动。
-- 结果退化 → 回滚到改前版本（git 里那份），别在退化版本上继续加东西。
-- 技能能不能被选中，取决于 `description` 的触发词：写完用自己的说法试一次「用户会怎么说」，对不上就改 description。
+- **Run it once before the change and write the result down, then run the same goal again after** — without a before record it is not an improvement, only a change.
+- Result regressed → roll back to the pre-change version (the one in git); don't keep piling changes onto a regressed version.
+- Whether a Skill gets selected depends on the trigger words in `description`: after writing it, try once how "the user would phrase it", and fix the description if it doesn't match.
 
-## 5. 版本与退役
+## 5. Versioning and Retiring
 
-- 只想补例子 / 修错别字 → 升 patch（1.0.0 → 1.0.1）。
-- 加步骤、改判据、改输出了 → 升 minor，并在文中写清「和旧版差在哪」。
-- 退役前先确认没人引用：
+- Only adding examples / fixing typos → bump patch (1.0.0 → 1.0.1).
+- Adding steps, changing criteria, changing the output → bump minor, and state in the text "what differs from the old version".
+- Before retiring, confirm nothing references it:
 
 ```sh
-grep -rn "<技能名>" agent.md workflows/ knowledge/ skills/ | grep -v "skills/<技能名>/"
+grep -rn "<skill-name>" agent.md workflows/ knowledge/ skills/ | grep -v "skills/<skill-name>/"
 ```
 
-  有引用就先改引用，再删目录；`git rm -r` 而不是留空目录。
+  If something references it, fix the reference first, then delete the directory; use `git rm -r` rather than leaving an empty directory behind.
 
-## 6. 与 workflow 的边界
+## 6. Boundary with workflow
 
-- 技能是**方法**（可被任一步调用），workflow 是**流程**（动作 + 判定 + 路由）。
-- 一个技能需要「多步 + 判定 + 回退」时，别把流程塞进 SKILL.md——写 workflow，技能只留一部。
-- 反过来，workflow 里每步 `skill:` 的值必须是真实存在的技能名（加载期就校验）。
+- A Skill is **method** (callable from any step); a Workflow is **process** (actions + decisions + routing).
+- When a Skill needs "multiple steps + decisions + fallback", don't stuff the process into SKILL.md — write a Workflow and keep one part in the Skill.
+- Conversely, every `skill:` value in a Workflow step must be an existing skill name (validated at load time).
 
-## 7. 验收清单（交付前逐条打勾）
+## 7. Acceptance Checklist (tick each item before delivery)
 
-- [ ] 目录名 = frontmatter `name`
-- [ ] `description` 说清了「干什么 + 什么时候用」
-- [ ] 有「不负责」一条
-- [ ] 步骤里有可复制的命令或明确判据
-- [ ] 有验收方式，且能复跑
-- [ ] 有至少一条真实反例 / 坑
-- [ ] 改过的：留有改前 / 改后同目标对比
+- [ ] directory name = frontmatter `name`
+- [ ] `description` states "what it does + when to use it"
+- [ ] has a "not responsible" line
+- [ ] the steps contain copyable commands or explicit criteria
+- [ ] has an acceptance method, and it can be re-run
+- [ ] has at least one real counter-example / trap
+- [ ] for changes: a before / after comparison on the same goal is kept

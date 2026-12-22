@@ -1,101 +1,101 @@
-# Runtime Activation — 运行时怎么变成「可用」
+# Runtime Activation — how a runtime becomes "available"
 
-> 置信度：高（每条都有本机实测/代码位置支撑）| 来源：`common/engine/runtime/` + `common/server/routes/runtime.ts` + `common/server/runtime-install.ts` | 最后更新：2026-10
+> Confidence: high (every point is backed by local verification or a code location) | Source: `common/engine/runtime/` + `common/server/routes/runtime.ts` + `common/server/runtime-install.ts` | Last updated: 2026-10
 
-## 一句话
+## In One Line
 
-**可用性不是开关，是探测结果。** 平台每次列运行时都现场调该运行时的 `healthCheck()`（多数是 `<cmd> --version`）——装了就 `healthy: true`，否则 `false`。所谓「接入」= 让健康检查通过的那件事成立，而这件事有**三种截然不同的做法**。
+**Availability is not a switch, it is a probe result.** Every time the platform lists runtimes it calls that runtime's `healthCheck()` live (usually `<cmd> --version`) — installed means `healthy: true`, otherwise `false`. "Connecting" a runtime means making whatever that health check needs come true, and there are **three completely different ways** to do it.
 
-## 三条接入通道（别用错）
+## The Three Connection Channels (don't use the wrong one)
 
-| 通道 | 适用 | 谁执行 | 接口 / 落点 | 需要重启平台 |
+| Channel | Applies to | Who runs it | API / landing spot | Platform restart needed |
 |---|---|---|---|---|
-| 按需安装 | `claude-acp`（唯一声明了 `install` 的运行时） | 平台 | `POST /api/runtime/:name/install` → `<runtimeRoot>/deps/<dir>` | **否**（命令每次现查） |
-| 契约接入 | `claude` / `dsh`（`contractDriven`） | 元智能体（平台开一条会话） | `POST /api/runtime/:name/activate` → `<runtimeRoot>/<name>/contract.json` | 否（契约即读即用） |
-| 路径卡 | 任何 PATH 里扫不到的 CLI | 人 | 「设置 → 运行时」→ `runtime/runtime-commands.json` | **是**（下次启动生效） |
+| On-demand install | `claude-acp` (the only runtime that declares `install`) | the platform | `POST /api/runtime/:name/install` → `<runtimeRoot>/deps/<dir>` | **No** (the command is resolved fresh each time) |
+| Contract connection | `claude` / `dsh` (`contractDriven`) | the Meta-Agent (the platform opens a Session) | `POST /api/runtime/:name/activate` → `<runtimeRoot>/<name>/contract.json` | No (the contract is read and used immediately) |
+| Path card | any CLI not found on PATH | a human | "Settings → Runtime" → `runtime/runtime-commands.json` | **Yes** (takes effect on next start) |
 
-### 为什么契约接入要交给元智能体
+### Why contract connection is handed to the Meta-Agent
 
-平台代码里**没有任何跟 CLI 版本相关的参数知识**：参数怎么拼（非交互、任务走 stdin、模型、思考强度、权限档、续会话）取决于那个 CLI 的实际版本。所以平台把「探一次」这件事派给元智能体：探 `--version` → 读 `--help` → **真跑一次抓 stdout** → 写契约。此后平台只读契约。
+The platform code holds **no parameter knowledge tied to any CLI version**: how the flags are assembled (non-interactive, task over stdin, model, thinking effort, permission level, resuming a session) depends on that CLI's actual version. So the platform delegates "probe once" to the Meta-Agent: probe `--version` → read `--help` → **run it once for real and capture stdout** → write the contract. From then on the platform only reads the contract.
 
-- 前置硬条件：**必须已经 `healthy`**。没装就探不到版本，写出来的契约只能是猜的——而"猜"正是契约要消灭的东西（接口直接 409）。
-- 契约会话用平台**默认运行时**跑（若默认就是它，退到 `pi-sdk`），权限 `danger-full-access`（要写 `runtimeRoot`，在元智能体工作区之外）。
-- `dsh` 标了 `outputMappingInAdapter`：输出解读已在专用适配器里，契约只回答参数怎么拼，不写 `stream` 规则。
+- Hard precondition: it **must already be `healthy`**. If it isn't installed the version can't be probed, and the contract written could only be guesswork — and guesswork is exactly what the contract exists to eliminate (the API returns 409 right away).
+- The contract session runs on the platform's **default runtime** (falling back to `pi-sdk` if the default is the one being activated), with permissions `danger-full-access` (it has to write to `runtimeRoot`, which is outside the Meta-Agent workspace).
+- `dsh` is marked `outputMappingInAdapter`: output interpretation already lives in its dedicated adapter, so the contract only answers how the flags are assembled and does not write `stream` rules.
 
-### 为什么 `claude-acp` 是「按需安装」而不是预装
+### Why `claude-acp` is "on-demand install" rather than pre-bundled
 
-- 包是 `@agentclientprotocol/claude-agent-acp@0.93.0`，解压后 **~70MB**；它的可选依赖里还带着 Anthropic 255MB 的平台专用 CLI（`--omit=optional` 装，再用 `CLAUDE_CODE_EXECUTABLE` 指回用户已装的 `claude`）。
-- 预装 = 为一个大多数人用不到的通道在每台机器上付体积；塞进安装包还涉及 Anthropic「All rights reserved」的授权问题。
-- 所以：安装包里没有它，`install.state: "available"` 只是"可以装"，**`healthy` 才是"装没装"的唯一判据**。
-- 安装是后台任务（202 + 轮询），退出码 0 还会再确认 `node_modules/.bin/<bin>` 存在，失败原因回传 `install.state: "failed"` 的 `error`。
+- The package is `@agentclientprotocol/claude-agent-acp@0.93.0`, **~70MB** unpacked; its optional dependencies also carry Anthropic's 255MB platform-specific CLI (install with `--omit=optional`, then point `CLAUDE_CODE_EXECUTABLE` back at the `claude` the user already installed).
+- Pre-bundling = paying the size on every machine for a channel most people never use; shipping it in the installer would also run into Anthropic's "All rights reserved" licensing.
+- So: it isn't in the installer, `install.state: "available"` only means "can be installed", and **`healthy` is the only judge of "actually installed"**.
+- Installation is a background job (202 + polling); on exit code 0 it also confirms `node_modules/.bin/<bin>` exists, and a failure comes back as the `error` of `install.state: "failed"`.
 
-## 运行时按「家人」合并
+## Runtimes Are Merged by "Family"
 
-`claude` / `claude-acp` 驱动的是**同一个用户装好的 CLI**，区别只是平台跟它说话的协议（契约 CLI vs ACP）。让用户看到四条近似选项是在要求他理解平台内部实现，所以目录合并成一行：
+`claude` / `claude-acp` drive **the same CLI the user installed**; the only difference is the protocol the platform talks to it with (contract CLI vs ACP). Showing the user four near-identical options asks them to understand platform internals, so the catalog merges them into one row:
 
 ```text
-claude family:  claude-acp (preferred)  ←→  claude  (旁路，老会话仍绑定)
+claude family:  claude-acp (preferred)  ←→  claude  (bypass, old sessions still bound)
 dsh    family:  dsh-acp    (preferred)  ←→  dsh
 ```
 
-- `preferred` 判据：能力更全（ACP 能把模型/思考强度下发到会话），且提示词不进 argv（ACP 走首轮前缀，CLI 走 `--append-system-prompt-file`）。
-- 合并条目的名字、能力位、模型列表、安装状态都取自 preferred；其余通道只出现在 `channels` 里，用于"认回老会话"和「用 CLI」旁路。
-- 默认通道跑不起来但兄弟通道健康时，该行**仍然列出**（给旁路），不会整行消失。
+- `preferred` criteria: fuller capability (ACP can push model / thinking effort down to the session), and the prompt never enters argv (ACP uses a first-turn prefix, the CLI uses `--append-system-prompt-file`).
+- A merged entry's name, capability flags, model list, and install state all come from the preferred channel; the other channels appear only in `channels`, used to "re-adopt old sessions" and as the "use the CLI" bypass.
+- When the default channel can't start but a sibling channel is healthy, the row **is still listed** (to keep the bypass) — it never disappears entirely.
 
-## 模型能力：两条通道的真实差异
+## Model Capability: the real difference between the two channels
 
-| 运行时 | `connectionModels` | 模型下拉 | 机制 |
+| Runtime | `connectionModels` | Model dropdown | Mechanism |
 |---|---|---|---|
-| `claude-acp` / `claude` | `false` | 只有「运行时默认模型」 | 平台不传 `--model`，也不塞连接模型 |
-| `dsh-acp` | `true` | 默认 + 平台连接模型 + dsh 自有路由模型 | ACP `session/set_config_option` 下发 |
-| `pi-sdk` | `true`（openai+anthropic） | 连接的模型 | 平台内 SDK 直连连接 |
-| `opencode` | — | 自己的模型清单 | CLI 自身的 provider 配置 |
+| `claude-acp` / `claude` | `false` | only "runtime default model" | the platform passes no `--model` and injects no connection model |
+| `dsh-acp` | `true` | default + platform connection models + dsh's own routed models | pushed via ACP `session/set_config_option` |
+| `pi-sdk` | `true` (openai+anthropic) | the connected models | direct in-platform SDK connection |
+| `opencode` | — | its own model list | the CLI's own provider config |
 
-### 为什么 Claude 不能指定平台连接模型（这是设计，不是缺陷）
+### Why Claude can't be pointed at a platform connection model (this is design, not a defect)
 
-实测（假 `/v1/messages` 抓包，claude 2.1.263，同一端点同一提示）：
+Measured (fake `/v1/messages` capture, claude 2.1.263, same endpoint, same prompt):
 
-| 传法 | 请求里的 `model` | system 提示 | 缓存表现 |
+| How it was passed | `model` in the request | system prompt | Cache behavior |
 |---|---|---|---|
-| `--model claude-sonnet-4-6` | 原生名 | ~28,110 字符 | 命中 90%+ |
-| `--model deepseek-chat` | 第三方 id | **~6,367 字符** | 命中掉到个位数 |
-| `--settings '{"model":"deepseek-chat"}'` | 第三方 id | 6,367（同一装配） | 同上 |
-| `ANTHROPIC_MODEL=…` / `ANTHROPIC_DEFAULT_SONNET_MODEL=…` | 第三方 id | 同上 | 同上 |
+| `--model claude-sonnet-4-6` | native name | ~28,110 chars | 90%+ hit |
+| `--model deepseek-chat` | third-party id | **~6,367 chars** | hit rate drops to single digits |
+| `--settings '{"model":"deepseek-chat"}'` | third-party id | 6,367 (same assembly) | same as above |
+| `ANTHROPIC_MODEL=…` / `ANTHROPIC_DEFAULT_SONNET_MODEL=…` | third-party id | same as above | same as above |
 
-只要最终模型名不在 Claude Code 的目录里，它就把 system 提示砍掉 ~77%、把上下文挪进 messages —— 这是**上游按模型名做的装配决定**，换入口（`--settings` / 环境变量）绕不过去。
+As soon as the final model name is not in Claude Code's own catalog, it cuts the system prompt by ~77% and pushes context into messages — this is **an upstream assembly decision keyed on the model name**, and switching entry points (`--settings` / env vars) cannot get around it.
 
-所以正确做法是**网关映射**：CLI 照常发原生名，由代理/网关翻译成目标模型。这样同时拿到「上游正确模型 + 全量装配 + 高缓存命中」。
+So the right move is **gateway mapping**: the CLI keeps sending its native name and a proxy / gateway translates it to the target model. That gets you "correct upstream model + full assembly + high cache hit" all at once.
 
-### dsh 为什么能选到平台连接模型
+### Why dsh can pick platform connection models
 
-dsh 的模型只来自它自己 profile 里声明的路由（`llm-pi-ai.providers`），没有"共用平台连接"的概念。平台的做法：
+dsh's models come only from routes declared in its own profile (`llm-pi-ai.providers`); it has no notion of "sharing platform connections". Here is what the platform does:
 
-1. 把每个**协议兼容**的连接渲染成 dsh 的一条路由（`connection-<合法化连接 id>`）：有 OpenAI 兼容 `baseUrl` → `openai-completions`，只有 `anthropicBaseUrl` → `anthropic-messages`，两者都没有则不接。
-2. 路由的模型清单 = 端点 `/models` 报的 + 用户手写 id；都空则该连接不生成路由（不出现"能选但不能用"的模型）。
-3. 覆盖层写进 `<runtimeRoot>/dsh-acp/connections.yml`（0600，**不含密钥**），以 `dsh --profile acp --patch <file>` 注入。
-4. 密钥只经**子进程环境** `CYBER_DSH_CONN_<ID>_KEY` 传递（dsh 的凭据查找顺序：启动环境 → 存储文件 → `.env`，启动环境优先）。
-5. 模型 id 直接用 dsh 自己的 `<路由>/<模型>`，平台**不翻译**——覆盖层挂上后 dsh 在 `session/new` 里就把它们当自己的模型报出来。
+1. Render every **protocol-compatible** connection as a dsh route (`connection-<sanitized connection id>`): an OpenAI-compatible `baseUrl` → `openai-completions`; only `anthropicBaseUrl` → `anthropic-messages`; neither → not connected.
+2. A route's model list = what the endpoint's `/models` reports + ids the user typed in; if both are empty the connection generates no route (no models that "can be picked but don't work").
+3. The overlay is written to `<runtimeRoot>/dsh-acp/connections.yml` (0600, **no keys in it**) and injected with `dsh --profile acp --patch <file>`.
+4. Keys travel only through the **child process environment** `CYBER_DSH_CONN_<ID>_KEY` (dsh's credential lookup order: startup environment → stored file → `.env`, startup environment first).
+5. Model ids use dsh's own `<route>/<model>` directly; the platform **does not translate them** — once the overlay is attached, dsh reports them as its own models in `session/new`.
 
-**两个已知边界**：
+**Two known boundaries**:
 
-- `--patch` 是**整棵替换**插件的 `config`，不是深合并。用户自己在 profile 里声明过 `llm-pi-ai.providers` 时，平台跳过覆盖层并提醒一次（宁可少几个模型，也不能悄悄毁用户配置）。
-- `reasoningEfforts` 不声明：端点是否接受 thinking 参数平台不知道，声明错会让整轮请求失败；不声明时 dsh 把它当普通模型。
+- `--patch` **replaces the whole plugin `config`**; it is not a deep merge. When the user has declared `llm-pi-ai.providers` in their own profile, the platform skips the overlay and warns once (better to lose a few models than to silently wreck the user's config).
+- `reasoningEfforts` is not declared: the platform doesn't know whether the endpoint accepts a thinking parameter, and a wrong declaration makes the whole round fail; left undeclared, dsh treats the model as an ordinary one.
 
-## 诊断表
+## Diagnostic Table
 
-| 现象 | 真实原因 | 处理 |
+| Symptom | Real cause | Handling |
 |---|---|---|
-| 整行不存在 | 该 family 两条通道都不满足（未装 + 无安装声明 + 无契约） | 装 CLI，或填路径卡 |
-| `healthy: false` + `install.state: available` | 可装但没装 | 点「接入」（平台 npm 装），或 `POST …/install` |
-| `install.state: blocked` | **前置条件不满足**（`blockedBy.missing` = `claude` 或 `npm`）：装下去也用不起来 | 先装 `claude` CLI / npm，状态会自己变回 `available`；界面不给按钮是设计，别绕过 |
-| `healthy: false`，无 `install` | CLI 没装 / PATH 里没有 | 用户装 CLI 或填绝对路径（桌面版自启 PATH 缺 nvm 是常见根因） |
-| `healthy: true` 但会话起不来 | 契约缺失/过期 | `POST …/activate`（契约会话） |
-| 接入时 409 | 没装好就接入 / 没有安装声明 | 先解决"跑不起来"；或该运行时本就不由平台安装 |
-| 刚装完仍 `false` | 列表缓存 ~30s 且是 **stale-while-revalidate**：过期后第一次仍返回旧值（后台才开始重建），第二次才是新值；前端只在打开时拉一次 | 刷新页面 → 等一个周期 → **第二次**查接口；**不要因此重装或改配置** |
-| dsh 里看不到某个连接模型 | 该连接无 baseUrl/anthropicBaseUrl，或 `/models` 与手写 id 都空，或 profile 自建了 providers | 查连接配置与密钥；`/models` 401 = 密钥过期 |
-| dsh 下拉里出现 `CONNECTION 2617…` 这类分组名 | UI 把 dsh 路由 id 当成"运行时自有模型" | 属于 UI 显示映射问题（`catalog.ts` 路由反查），不是运行时不可用 |
+| The whole row is missing | neither channel of that family qualifies (not installed + no install declaration + no contract) | install the CLI, or fill in the path card |
+| `healthy: false` + `install.state: available` | installable but not installed | click "Connect" (the platform installs via npm), or `POST …/install` |
+| `install.state: blocked` | **a precondition is unmet** (`blockedBy.missing` = `claude` or `npm`): installing it would still leave it unusable | install the `claude` CLI / npm first, the state flips back to `available` by itself; the UI withholding the button is by design, don't work around it |
+| `healthy: false`, no `install` | the CLI isn't installed / not on PATH | the user installs the CLI or fills in an absolute path (a PATH missing nvm on desktop auto-start is a common root cause) |
+| `healthy: true` but the Session won't start | contract missing / expired | `POST …/activate` (the contract session) |
+| 409 when connecting | connecting before it's installed / no install declaration | fix "won't run" first; or that runtime simply isn't installed by the platform |
+| still `false` right after installing | the list cache is ~30s and is **stale-while-revalidate**: the first call after expiry still returns the old value (rebuilding only starts in the background), the second one returns the new value; the frontend fetches once on open | refresh the page → wait one cycle → query the API a **second** time; **don't reinstall or change config because of this** |
+| a connection model doesn't show up in dsh | that connection has no baseUrl/anthropicBaseUrl, or both `/models` and the typed-in ids are empty, or the profile declares its own providers | check the connection config and key; `/models` 401 = expired key |
+| a group name like `CONNECTION 2617…` shows up in the dsh dropdown | the UI treats dsh route ids as "the runtime's own models" | that's a UI display-mapping issue (`catalog.ts` route reverse lookup), not the runtime being unavailable |
 
-## 相关
+## Related
 
-- 运行时提供方全表与 `RUNTIME_PROVIDERS`：`runtime-configuration.md`
-- 一步步怎么做（含计划模板、禁止项）：`skills/runtime-ops/SKILL.md`
+- The full provider table and `RUNTIME_PROVIDERS`: `runtime-configuration.md`
+- How to do it step by step (with plan template and prohibitions): `skills/runtime-ops/SKILL.md`

@@ -9,9 +9,9 @@
  *
  * Ads: Baidu mixes three kinds of paid units into the same `#content_left`
  * stream, and only some carry `data-tuiguang`:
- *   1. classic 推广 blocks  -> `[data-tuiguang]` / `[class*=tuiguang]` / a "广告" label
- *   2. self-product cards   -> distinctive `tpl` (note_lead 精选笔记, fw_* 精选服务/惠生活, recommend_list, brand_*)
- *   3. paid landing pages   -> real target on localsite.baidu.com / mbd .../dtlanding* (知了爱学, 信息流落地页)
+ *   1. classic promotion blocks -> `[data-tuiguang]` / `[class*=tuiguang]` / a "广告" label
+ *   2. self-product cards       -> distinctive `tpl` (note_lead featured notes, fw_* featured services, recommend_list, brand_*)
+ *   3. paid landing pages       -> real target on localsite.baidu.com / mbd .../dtlanding* (tutoring pages, feed landing pages)
  * All three are dropped by default; `--include-ads` keeps them.
  *
  * Pagination: `&pn=10`, `&pn=20`, ... (10 per page).
@@ -43,14 +43,14 @@ const extractJs = (keepAds) => `
   for (var i = 0; i < nodes.length; i++) {
     var el = nodes[i];
     if (!KEEP_ADS) {
-    // 1) classic 推广 units
+    // 1) classic promotion units
     if (el.getAttribute('data-tuiguang') !== null) continue;
     if (el.querySelector('[data-tuiguang]')) continue;
     var adNode = el.querySelector('[class*="tuiguang"], [class*="ec_ad"], [class*="ec-ad"], .ec_adv');
     if (adNode) continue;
     // 2) self-product / paid cards by tpl marker
     if (AD_TPL.test(el.getAttribute('tpl') || '')) continue;
-    // 3) explicit 广告 label (small text node)
+    // 3) explicit ad label (small text node) — matched by AD_LABEL
     var labelled = false;
     var marks = el.querySelectorAll('span, em, i, a');
     for (var m = 0; m < marks.length; m++) {
@@ -118,7 +118,7 @@ cli({
         { name: 'limit', type: 'int', default: 10, help: 'Number of results (1-30)' },
         { name: 'resolve-url', type: 'boolean', default: false, help: 'Resolve www.baidu.com/link redirects to real URLs (slower)' },
         { name: 'time', help: 'Time range: d (day), w (week), m (month), y (year)' },
-        { name: 'include-ads', type: 'boolean', default: false, help: 'Keep paid 推广 / self-product ad cards (filtered out by default)' },
+        { name: 'include-ads', type: 'boolean', default: false, help: 'Keep paid promotion / self-product ad cards (filtered out by default)' },
     ],
     columns: ['rank', 'title', 'url', 'snippet', 'displayUrl'],
     func: async (page, args) => {

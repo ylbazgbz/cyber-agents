@@ -2,15 +2,15 @@
 name: replan
 version: 2.0.0
 category: meta
-description: 执行结果偏离预期时修订原计划——只改失效的那几步，保留仍然有效的部分，并把新的验证方式写清楚。当 diagnose 判定要 re_plan、某步被证伪但目标仍成立、或用户改了范围导致原计划走不通时用本技能。
+description: Revise the original plan when execution drifts away from expectations — change only the steps that went stale, keep the parts that still hold, and write the new verification method down. Use this Skill when diagnose calls for re_plan, when a step is refuted but the goal still holds, or when a scope change by the user makes the original plan unworkable.
 inputs:
-  - 原 Plan（含每步的假设与验证方式）
-  - 失败证据：哪一步、什么现象、命令输出
+  - The original Plan (each step's hypothesis and verification method)
+  - Failure evidence: which step, what happened, the command output
 outputs:
-  - 修订后的 Plan（标注改了哪几步、为什么、其余为什么不改）
-  - 新的验证方式与验收标准
+  - The revised Plan (which steps changed, why, and why the rest did not)
+  - The new verification method and acceptance criteria
 dependencies:
-  - diagnose 的结论（根因、是否 re_plan）
+  - The conclusion from diagnose (root cause, whether to re_plan)
 next_skills:
   - plan
   - build
@@ -19,42 +19,42 @@ next_skills:
 
 # Replan
 
-## 1. 是什么 / 不是什么
+## 1. What It Is / Is Not
 
 ```text
-负责    在目标仍成立时，修订"怎么做"
-不负责  重新诊断根因（交 diagnose）· 直接改资产（交 build / repair）· 借机扩大范围
+Responsible    revise "how to do it" while the goal still holds
+Not responsible  re-diagnosing the root cause (hand to diagnose) · editing assets directly (hand to build / repair) · using the occasion to widen scope
 ```
 
-## 2. 什么情况才该 replan
+## 2. When Replanning Is the Right Call
 
 ```text
-目标没变，但某步的假设被证伪 / 走不通 / 代价超预期   → replan
-根因还没定，只是"试了不行"                          → 回 diagnose，别改计划
-目标本身变了（用户改需求）                            → 重新走 understand_goal / plan
-方案对、只是执行出错（手滑、命令写错）                → 直接重做那一步，不算 replan
+the goal is unchanged, but a step's hypothesis was refuted / is unworkable / costs more than expected  → replan
+the root cause is not pinned down yet and you merely "tried it and it didn't work"                  → go back to diagnose, don't revise the plan
+the goal itself changed (the user changed the requirements)                                         → re-run understand_goal / plan
+the approach is right and only the execution slipped (a typo, a bad command)                        → just redo that step, that is not a replan
 ```
 
-## 3. 步骤
+## 3. Steps
 
-1. **写清失败那一格**：哪一步、预期是什么、实际是什么（贴命令与输出，不写"感觉不对"）。
-2. **定位失效假设**：是"这个前提不成立"，还是"这个方法在这个环境不可行"。
-3. **只改相关步骤**：其余步骤原样保留，并在计划里标 `未改`——让人一眼看出改动面。
-4. **补新的验证方式**：改了方法就要换判据，别用旧判据验收新做法。
-5. **重新拿批准**：计划变了，原批准即失效（这是硬规则，不是流程洁癖）。
+1. **Write down the failing cell**: which step, what was expected, what actually happened (paste the command and output, not "it felt wrong").
+2. **Locate the stale assumption**: is it "this premise does not hold", or "this method is not viable in this environment".
+3. **Change only the affected steps**: keep the rest as they are and mark them `unchanged` in the plan, so the blast radius is obvious at a glance.
+4. **Add the new verification method**: change the method and you must change the yardstick; do not accept the new approach with the old criteria.
+5. **Get approval again**: the plan changed, so the earlier approval is void (a hard rule, not process fastidiousness).
 
-## 4. 硬约束
+## 4. Hard Constraints
 
-- 不夹带未在计划里的改动（顺手重构 = 让本次结论不可归因）。
-- 不因为一次失败就推翻整份计划（那是另起炉灶，会丢掉已验证的部分）。
-- 两次 replan 后仍走不通 → 停，把卡点、已知结果、缺什么条件交人，别继续试。
+- Do not smuggle in changes that are not in the plan (drive-by refactoring makes this round's conclusion unattributable).
+- Do not throw over the whole plan because of one failure (that is starting from scratch and loses the parts already verified).
+- If two replans later it still does not work → stop, hand the blocker, the known results, and the missing conditions to a human; do not keep trying.
 
-## 5. 验收
+## 5. Acceptance
 
-- 能说清"改了哪几步、为什么、其余为什么不动"。
-- 每一步都有可复跑的验证方式，不是"看起来可以了"。
-- 失败证据还留着（回滚或再次失败时要用）。
+- You can state clearly "which steps changed, why, and why the rest stayed".
+- Every step has a re-runnable verification method, not "it looks fine now".
+- The failure evidence is still kept (you need it for a rollback or another failure).
 
-## 6. 协作
+## 6. Collaboration
 
-Previous：`diagnose`（判定 re_plan）。Next：人类批准 → `build` / `repair` → `evaluate`。
+Previous: `diagnose` (decides re_plan). Next: human approval → `build` / `repair` → `evaluate`.

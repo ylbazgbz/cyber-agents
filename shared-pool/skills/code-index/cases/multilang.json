@@ -1,6 +1,6 @@
 {
   "_root": "fixture-multilang",
-  "_note": "多语言通用性用例：Java/C#/Kotlin/Go/C/Python 的【方法级】命中（不是只到文件）。仅当 init 过该 fixture 后可跑：node scripts/code-index.mjs init --root cases/fixture-multilang",
+  "_note": "Multi-language generality cases: method-level hits in Java/C#/Kotlin/Go/C/Python (not just file level). Runnable only after this fixture has been initialised: node scripts/code-index.mjs init --root cases/fixture-multilang",
   "cases": [
     { "query": "创建订单", "expect": "java/com/x/OrderService.java" },
     { "query": "订单金额校验", "expect": "java/com/x/OrderService.java" },

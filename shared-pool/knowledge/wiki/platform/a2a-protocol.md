@@ -1,70 +1,70 @@
-# A2A 协议：出站与入站
+# A2A Protocol: Outbound and Inbound
 
-> 置信度：高（2026-12-19 源码核对 + 单机 / 跨机器实测）| 来源：`common/engine/a2a/`、`common/server/routes/a2a.ts`、`common/tests/a2a-inbound.test.ts` | 最后更新：2026-12-19
+> Confidence: high (source review on 2026-12-19 + local and cross-machine measurements) | Source: `common/engine/a2a/`, `common/server/routes/a2a.ts`, `common/tests/a2a-inbound.test.ts` | Last updated: 2026-12-19
 
-**问什么时读它**：要让某个 Agent 调外部 A2A Agent；要把本平台一个 Agent 暴露成 A2A 服务端；要从另一台机器经 SSH 隧道做 A2A 对话；排查入站 404 / 401 / 任务查不到。
+**Read it when**: you want an Agent to call an external A2A Agent; you want to expose one Agent of this platform as an A2A server; you want an A2A conversation from another machine over an SSH tunnel; you are troubleshooting an inbound 404 / 401 / task-not-found.
 
-## 一句话
+## In One Line
 
-平台 A2A 是「出站 + 入站」两条腿：**出站**走 `/api/a2a/card`、`/api/a2a/send`（平台 / UI / 脚本调外部 Agent）；**入站**走 `GET /.well-known/agent-card.json` + `POST /a2a/rpc`（把一个 Agent 当 A2A 服务端暴露，默认关闭、Bearer 鉴权）。线格式沿用 v0.3（`kind` + 小写状态 `working` / `completed`），同时接受 v1.0 的方法名（`SendMessage` / `GetTask` / `CancelTask`）。
+Platform A2A has two legs, **outbound** and **inbound**: **outbound** goes through `/api/a2a/card` and `/api/a2a/send` (the platform / UI / scripts calling an external Agent); **inbound** goes through `GET /.well-known/agent-card.json` + `POST /a2a/rpc` (exposing one Agent as an A2A server; off by default, Bearer auth). The wire format stays on v0.3 (`kind` + lowercase states `working` / `completed`), while also accepting v1.0 method names (`SendMessage` / `GetTask` / `CancelTask`).
 
-## 出站（调别人）
+## Outbound (calling someone else)
 
-| 入口 | 做什么 | 源码 |
+| Entry | What it does | Source |
 |---|---|---|
-| `POST /api/a2a/card` | 发现：解析 endpoint、回显 Agent Card | `common/server/routes/a2a.ts:168` |
-| `POST /api/a2a/send` | 发一条文本，返回终态、文本、artifacts | `common/server/routes/a2a.ts:180` |
-| `dispatch.mjs --a2a <url> "<prompt>"` / `--a2a-card <url>` | 命令行同一套（脚本只做传输，调用在平台侧） | `shared-pool/skills/dispatch-agent/scripts/dispatch.mjs:32` |
+| `POST /api/a2a/card` | discovery: resolve the endpoint, echo the Agent Card | `common/server/routes/a2a.ts:168` |
+| `POST /api/a2a/send` | send one text, return the final state, text, artifacts | `common/server/routes/a2a.ts:180` |
+| `dispatch.mjs --a2a <url> "<prompt>"` / `--a2a-card <url>` | the same set from the command line (the script only carries the transport; the call happens platform-side) | `shared-pool/skills/dispatch-agent/scripts/dispatch.mjs:32` |
 
-- 实现：`common/engine/a2a/client.ts` —— `fetchAgentCard`（`:148`）、`resolveA2aAgent`（`:179`）、`sendA2aMessage`（`:273`）。
-- `/api/a2a/send` 请求体：`url`、`text`、`token`（可选）、`contextId`（可选，续会话）、`timeoutMs` / `totalTimeoutMs` / `pollIntervalMs`（见 `common/server/routes/a2a.ts:187` 起的入参构造）。
-- 出站客户端线格式是 v0.3：发 `message/send`、轮询 `tasks/get`；超时报 `A2A 请求超时（${timeoutMs}ms）`、`A2A 任务未在 ${totalTimeoutMs}ms 内完成`。
+- Implementation: `common/engine/a2a/client.ts` — `fetchAgentCard` (`:148`), `resolveA2aAgent` (`:179`), `sendA2aMessage` (`:273`).
+- `/api/a2a/send` request body: `url`, `text`, `token` (optional), `contextId` (optional, to continue a Session), `timeoutMs` / `totalTimeoutMs` / `pollIntervalMs` (see the input construction from `common/server/routes/a2a.ts:187` on).
+- The outbound client speaks wire format v0.3: it sends `message/send` and polls `tasks/get`; on timeout it reports `A2A 请求超时（${timeoutMs}ms）` and `A2A 任务未在 ${totalTimeoutMs}ms 内完成`.
 
-## 入站（被调）
+## Inbound (being called)
 
-- `GET /.well-known/agent-card.json`（`common/server/routes/a2a.ts:125`）：Agent Card 裸 JSON（不套 `{data}` 信封），`protocolVersion: "0.3.0"`（`common/engine/a2a/server.ts:57`）、`url: /a2a/rpc`、`streaming: false`。
-- `POST /a2a/rpc`（`common/server/routes/a2a.ts:137`–`:159`，路径常量 `A2A_RPC_PATH` 在 `common/engine/a2a/server.ts:29`）：JSON-RPC 2.0，方法 `SendMessage` / `message/send`、`GetTask` / `tasks/get`、`CancelTask` / `tasks/cancel`；参数解析 `parseSendMessageParams`（`common/engine/a2a/server.ts:83`），状态映射 `inboundTaskState`（`:114`）。
+- `GET /.well-known/agent-card.json` (`common/server/routes/a2a.ts:125`): the Agent Card as bare JSON (no `{data}` envelope), `protocolVersion: "0.3.0"` (`common/engine/a2a/server.ts:57`), `url: /a2a/rpc`, `streaming: false`.
+- `POST /a2a/rpc` (`common/server/routes/a2a.ts:137`–`:159`; the path constant `A2A_RPC_PATH` is at `common/engine/a2a/server.ts:29`): JSON-RPC 2.0, methods `SendMessage` / `message/send`, `GetTask` / `tasks/get`, `CancelTask` / `tasks/cancel`; parameter parsing `parseSendMessageParams` (`common/engine/a2a/server.ts:83`), state mapping `inboundTaskState` (`:114`).
 
-**开关与鉴权**
+**Switch and authentication**
 
-- 配置在 `<数据根>/runtime/a2a-inbound.json`（`common/server/routes/a2a.ts:43` 读取），字段 `enabled`、`agent`、`token`，可加 `name`；解析在 `parseA2aInboundConfig`（`common/engine/a2a/server.ts:32`）。
-- 文件不存在或 `enabled !== true` → 端点一律 **404**（不泄露端点存在）。
-- 每个入站请求要 `Authorization: Bearer <token>`；常量时间比较 `tokenMatches`（`common/server/routes/a2a.ts:223`），缺 / 错 → **401**。
-- 只暴露配置点名的那**一个** Agent；每条消息默认开新会话，带同一 `contextId` 则续到同一会话。
-- 路由注册在 `common/server/app.ts:47`（出站 + 入站两处一起挂）。
+- Config lives in `<data root>/runtime/a2a-inbound.json` (read at `common/server/routes/a2a.ts:43`), with fields `enabled`, `agent`, `token`, optionally `name`; parsed in `parseA2aInboundConfig` (`common/engine/a2a/server.ts:32`).
+- File missing or `enabled !== true` → the endpoints are always **404** (don't leak that the endpoint exists).
+- Every inbound request needs `Authorization: Bearer <token>`; constant-time comparison `tokenMatches` (`common/server/routes/a2a.ts:223`), missing / wrong → **401**.
+- Only the **one** Agent named in the config is exposed; each message opens a new Session by default, and carrying the same `contextId` continues the same one.
+- Routes are registered in `common/server/app.ts:47` (outbound and inbound are mounted together).
 
-**行为与限制**
+**Behavior and limits**
 
-- `taskId → 会话 + 那一轮` 的映射只在内存（`common/server/routes/a2a.ts:34`）：进程重启后旧 taskId 的 `GetTask` 回 `Task not found`（-32001）。
-- `CancelTask` 走平台 `sessions.abort`，任务回 `canceled`。
-- 未做：SSE 流式（`SendStreamingMessage`）、纯 v1.0 客户端的 `TASK_STATE_*` 状态枚举、OAuth2 / mTLS、gRPC、多 Agent 暴露。
+- The `taskId → Session + that round` mapping is in memory only (`common/server/routes/a2a.ts:34`): after a process restart, `GetTask` for an old taskId returns `Task not found` (-32001).
+- `CancelTask` goes through the platform's `sessions.abort`, and the task comes back `canceled`.
+- Not done: SSE streaming (`SendStreamingMessage`), the `TASK_STATE_*` state enum for pure v1.0 clients, OAuth2 / mTLS, gRPC, exposing several Agents.
 
-## 跨机怎么接（阿里云只当跳板，零新端口）
+## Cross-Machine Hookup (the Aliyun box is only a jump host, zero new ports)
 
-阿里云只跑 sshd，不改 nginx、不开新安全组端口（只走 22），沿用系统运维 RDP 的 `ssh -L/-R` 思路；`GatewayPorts no`，所以转出去的口子只在阿里云 / 目标机回环上。
+The Aliyun box runs only sshd — no nginx changes, no new security-group ports (port 22 only) — following the same `ssh -L/-R` idea as the ops RDP setup; with `GatewayPorts no`, a forwarded opening listens only on the loopback of the Aliyun box / the target machine.
 
-- 把本机 8091 挂到阿里云回环：`ssh -f -N -o ExitOnForwardFailure=yes -R 127.0.0.1:18491:127.0.0.1:8091 aliyun-relay`；对端机器再 `ssh -L 127.0.0.1:18491:127.0.0.1:18491 aliyun-relay`，用 `http://127.0.0.1:18491` 调 `/api/a2a/send`。
-- 现行互通的走法（对端 `office-relay` 的 ProxyJump 本身就是 aliyun-relay）：家里 `14X` 执行 `ssh -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18493:127.0.0.1:8091 office-relay`，然后 `url: "http://127.0.0.1:18493"`。
-- 实测（2026-12-19）：家里 `14X` → 办公室 `office-host` 的 A2A 对话 `completed`（回复带对端 hostname 与版本号，taskId `e5550e8c-c151-4997-a9e3-b646f27e10d9`、contextId `28114cda-33ed-4307-8280-08b3639c28e7`，对端落库并改标题排在最近第 1）；另一方向（阿里云回环 18491 → 家里 8091）首测也通（约 36s）。
-- 同实例调自己只能证明通道通（会话落在同一个库），别当跨部署互通。
+- Hang this machine's 8091 on the Aliyun loopback: `ssh -f -N -o ExitOnForwardFailure=yes -R 127.0.0.1:18491:127.0.0.1:8091 aliyun-relay`; then on the peer machine `ssh -L 127.0.0.1:18491:127.0.0.1:18491 aliyun-relay`, and call `/api/a2a/send` at `http://127.0.0.1:18491`.
+- The route that interoperates today (the peer `office-relay` already ProxyJumps through aliyun-relay): on the home `14X`, run `ssh -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18493:127.0.0.1:8091 office-relay`, then use `url: "http://127.0.0.1:18493"`.
+- Measured (2026-12-19): home `14X` → office `office-host`, the A2A conversation came back `completed` (the reply carried the peer's hostname and version; taskId `e5550e8c-c151-4997-a9e3-b646f27e10d9`, contextId `28114cda-33ed-4307-8280-08b3639c28e7`; the peer persisted it and retitled it to rank first in recents); the other direction (Aliyun loopback 18491 → home 8091) also worked on its first try (about 36s).
+- Calling itself inside one instance only proves the channel works (the Session lands in the same database); don't take it as cross-deployment interop.
 
-## 开启步骤（单机）
+## Enabling It (single machine)
 
-1. 写 `<数据根>/runtime/a2a-inbound.json`（`chmod 600`）：`{"enabled":true,"agent":"<Agent名>","token":"<随机串>"}`（可选 `"name":"显示名"`）。
-2. 重启平台生效：`node <程序目录>/common/scripts/server.mjs restart`（没装 dev 的话按部署流程）。
-3. 复验：带 token `GET /.well-known/agent-card.json` 应 200；不带 token 应 401；删文件或 `enabled:false` 后两个端点都应 404。
-4. token 只住配置文件（副本另放 600 权限文件），不写进记忆 / 知识 / 文档。
+1. Write `<data root>/runtime/a2a-inbound.json` (`chmod 600`): `{"enabled":true,"agent":"<Agent name>","token":"<random string>"}` (optionally `"name":"display name"`).
+2. Restart the platform for it to take effect: `node <app dir>/common/scripts/server.mjs restart` (if dev isn't installed, follow the deployment flow).
+3. Re-verify: `GET /.well-known/agent-card.json` with the token should be 200; without the token 401; after deleting the file or with `enabled:false`, both endpoints should be 404.
+4. The token lives only in the config file (keep a copy in a separate 600-mode file); never write it into memory / knowledge / docs.
 
-## 测试与出处
+## Tests and Provenance
 
-- 单测：`common/tests/a2a-inbound.test.ts` 7 条 —— 未配置 404（`:110`）、401 与 Card 裸 JSON（`:121`）、`message/send`→`tasks/get`（`:139`）、v1.0 方法名与参数形状（`:164`）、contextId 续聊与失败态（`:178`）、协议级错误码（`:197`）、`CancelTask`（`:209`）。
-- 实现提交：`b1f36e73`（feat(a2a): 入站端点（Agent Card + JSON-RPC），默认关、Bearer 鉴权）。
-- 运行态实测：2026-12-19 晚（Asia/Shanghai），家里 `14X` 与办公室 `office-host` 两个独立平台实例互通。
+- Unit tests: 7 cases in `common/tests/a2a-inbound.test.ts` — unconfigured 404 (`:110`), 401 and the bare-JSON Card (`:121`), `message/send`→`tasks/get` (`:139`), v1.0 method names and parameter shapes (`:164`), contextId continuation and failure state (`:178`), protocol-level error codes (`:197`), `CancelTask` (`:209`).
+- Implementation commit: `b1f36e73` (feat(a2a): inbound endpoints (Agent Card + JSON-RPC), off by default, Bearer auth).
+- Live measurement: the evening of 2026-12-19 (Asia/Shanghai), two independent platform instances, home `14X` and office `office-host`, interoperating.
 
-## 相关
+## Related
 
-- 要改平台 A2A 代码前先查模块地图与入口 → [Platform Architecture](platform-architecture.md)
-- 要弄清共享池怎么被所有 Agent 读取（知识条目放进池谁能看到）→ [共享池与 Agent 的关系](shared-pool.md)
-- 要改运行态配置、重启、看日志 → [Runtime Configuration](runtime-configuration.md)
-- 要部署 / 回退 / 换机 → [Service Deployment](service-deployment.md)
-- 要给另一个 Agent 派活（A2A / 本机 subagent 的入口选择）→ 技能 `dispatch-agent`（`shared-pool/skills/dispatch-agent/SKILL.md`）
+- Before changing platform A2A code, check the module map and entry points → [Platform Architecture](platform-architecture.md)
+- To work out how the Shared Pool is read by all Agents (who can see a knowledge entry placed in the pool) → [How the Shared Pool Relates to Agents](shared-pool.md)
+- To change runtime configuration, restart, read logs → [Runtime Configuration](runtime-configuration.md)
+- To deploy / roll back / switch machines → [Service Deployment](service-deployment.md)
+- To hand work to another Agent (choosing the entry among A2A / local subagent) → skill `dispatch-agent` (`shared-pool/skills/dispatch-agent/SKILL.md`)

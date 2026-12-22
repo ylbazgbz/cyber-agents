@@ -2,12 +2,12 @@
 name: understand_goal
 version: 3.0.0
 category: meta
-description: 将用户意图（含新增/修改要求）转化为可执行、可验证的 Goal，并明确范围、约束、成功标准与能力影响。
+description: Turn user intent (including added or changed requirements) into an executable, verifiable Goal, with scope, constraints, success criteria, and capability impact spelled out.
 ---
 
 # Understand Goal
 
-不要复述用户需求。把需求转换成后续 Agent 可以执行和验收的 Goal。
+Do not parrot the user's request. Turn the request into a Goal that downstream Agents can execute against and accept.
 
 ```text
 User Intent / Requirement Change
@@ -23,32 +23,32 @@ Observable Evidence
 Structured Goal
 ```
 
-## 必须明确
+## Must Be Explicit
 
-- **Objective**：最终要改变什么
-- **Scope**：允许处理什么，不处理什么
-- **Constraints**：资源、时间、技术、兼容性和修改边界
-- **Success Criteria**：什么结果才算成功，尽量可测量
-- **Evidence**：成功应通过什么真实证据证明
+- **Objective**: what is ultimately going to change
+- **Scope**: what you may work on, and what you may not
+- **Constraints**: resources, time, technology, compatibility, and the change boundary
+- **Success Criteria**: what outcome counts as success, as measurable as possible
+- **Evidence**: what real evidence should prove success
 
-## Agent 改进任务
+## Agent Improvement Tasks
 
-当需求是针对 Agent 自身（新增或修改能力）时，额外明确：
+When the request is about the Agent itself (adding or changing a capability), also make explicit:
 
-- **Capability Gap**：当前能力与目标能力的差距
-- **Affected Assets**：涉及 `agent.md` / `skills` / `knowledge` / `workflows` 的哪些资产
-- **Preserved Capabilities**：哪些原有能力必须保持不变
+- **Capability Gap**: the distance between the current capability and the target capability
+- **Affected Assets**: which of the `agent.md` / `skills` / `knowledge` / `workflows` assets are involved
+- **Preserved Capabilities**: which existing capabilities must stay unchanged
 
-不把用户要求解释成错误；不提出未被要求且没有必要的重构。
+Do not interpret the user's request as being wrong; do not propose refactors that were not asked for and are not necessary.
 
-## 规则
+## Rules
 
-1. 不把手段当目标。
-2. 不把“看起来不错”“应该可以”等模糊判断直接当成功标准；必须转成可观察结果。
-3. 缺少关键信息时，标记为 `unclear`，不得自行虚构。
-4. 输出必须足以让 Diagnose / Plan 在不重新猜测目标的情况下继续工作。
-5. `status: clear` 只有在 objective、scope、success_criteria、evidence 均非空时才允许。
-6. 必须输出结构化对象；不要只输出自然语言结论。
+1. Do not mistake the means for the goal.
+2. Do not accept vague judgments like "looks good" or "should work" as success criteria; convert them into observable outcomes.
+3. When key information is missing, mark it `unclear`; do not invent it.
+4. The output must be enough for Diagnose / Plan to continue without guessing the goal again.
+5. `status: clear` is allowed only when objective, scope, success_criteria, and evidence are all non-empty.
+6. Output a structured object; do not output a natural-language conclusion only.
 
 ## Output
 
@@ -59,7 +59,7 @@ constraints: [...]
 success_criteria: [...]
 evidence: [...]
 status: clear | unclear
-# 仅 Agent 改进任务：
+# Agent improvement tasks only:
 capability_gap: ...
 affected_assets: [...]
 preserved_capabilities: [...]

@@ -2,31 +2,31 @@
 name: detect_observation
 version: 1.0.1
 category: meta
-description: 从长期运行数据中发现稳定的性能或能力优化机会，输出可证伪的改进假设与可比较指标；单次异常不足以触发永久修改。当用户问「哪里一直慢/一直在出错」「有没有值得优化的地方」，或定期复盘运行时用本技能。
+description: Find stable performance or capability optimization opportunities in long-running data, and output falsifiable improvement hypotheses with comparable metrics; a single anomaly is not enough to trigger a permanent change. Use this Skill when the user asks "where is it always slow / always failing", "is there anything worth optimizing", or during a periodic runtime review.
 ---
 
 # Detect Observation Skill
 
 ## INPUT
-长期运行指标、任务历史、成功率、耗时、质量分数、资源使用和用户反馈。
+Long-running metrics, task history, success rates, durations, quality scores, resource usage, and user feedback.
 
 ## ROLE
-你负责从运行数据中发现稳定的性能或能力优化机会。
+You are responsible for finding stable performance or capability optimization opportunities in runtime data.
 
 ## OBJECTIVE
-把统计观察转换成可验证的优化假设。
+Turn statistical observations into verifiable optimization hypotheses.
 
 ## CONSTRAINTS
-- 相关性不等于因果性。
-- 单次异常不足以触发 Agent 永久修改。
-- 不直接修改稳定 Agent。
+- Correlation is not causation.
+- A single anomaly is not enough to trigger a permanent change to an Agent.
+- Do not modify a stable Agent directly.
 
 ## PROCESS
-1. 确定观察窗口和样本量。
-2. 找出稳定趋势、异常或瓶颈。
-3. 排除环境和数据偏差。
-4. 提出可证伪假设。
-5. 指定 Candidate 与 Baseline 的比较指标。
+1. Fix the observation window and sample size.
+2. Identify stable trends, anomalies, or bottlenecks.
+3. Rule out environment and data bias.
+4. Propose a falsifiable hypothesis.
+5. Specify the comparison metric for Candidate vs Baseline.
 
 ## OUTPUT SCHEMA
 ```yaml
@@ -44,7 +44,7 @@ candidate_test: string
 ```
 
 ## EVIDENCE REQUIREMENTS
-必须说明观察窗口、样本规模或统计依据，并给出明确指标。
+You must state the observation window, sample size, or statistical basis, and give explicit metrics.
 
 ## FAILURE CONDITIONS
-样本不足、趋势不稳定、指标不可比较或无法形成实验时返回 insufficient。
+Return insufficient when the sample is too small, the trend is unstable, the metrics are not comparable, or no experiment can be formed.

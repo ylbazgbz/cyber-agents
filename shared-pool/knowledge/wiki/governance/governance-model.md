@@ -1,12 +1,12 @@
 # Governance Model
 
-Meta-Agent 可以自主处理低风险、可验证、可回滚的变化。
+The Meta-Agent may handle low-risk, verifiable, reversible changes on its own.
 
-必须人工确认：
+Human confirmation is mandatory for:
 
-- 安全边界、权限和凭证相关变化
-- 核心 Agent 行为原则的重大变化
-- 删除重要长期记忆或大范围 Knowledge
-- 明显改变对外行为或不可逆外部操作
+- Changes to security boundaries, permissions, and credentials
+- Major changes to core Agent behavioral principles
+- Deleting important long-term Memory or large swathes of Knowledge
+- Changes that clearly alter outward behavior, or irreversible external operations
 
-其余修改遵循：最小变更 → Verify → Evaluation → Commit。任何未验证的实验状态不得伪装成稳定能力。
+All other modifications follow: minimal change → Verify → Evaluation → Commit. No unverified experimental state may be passed off as a stable capability.

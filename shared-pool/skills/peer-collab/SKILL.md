@@ -3,20 +3,20 @@ name: peer-collab
 version: 1.1.2
 category: meta
 level: L2
-description: 跨 Agent 派活（peer batch）：**任何一次**派活都要在这里登记——哪怕只有一步——平台据此在界面显示协作、跟踪进度、按产物局部返工、生成人人可读的 plan.md。当用户说「让 X 做 Y」「让多个 agent 分工做这件事」「同时叫几个人干」「看看每个 agent 做到哪了」「这一步返工」时用。
+description: Cross-Agent dispatch (peer batch): **every single** dispatch must be registered here — even a one-step one — so the platform can show the collaboration in the UI, track progress, rework locally by artifact, and generate a plan.md anyone can read. Use it when the user says "have X do Y", "split this across several Agents", "get several people on it at once", "where is each Agent up to", or "rework this step".
 inputs:
-  - 一件事的拆解（步骤 + 执行 Agent + 依赖 + 交付物 + 验收判据）——由我判断，平台不替我想
-  - 共享要求 spec.md（画幅/时长/字数/口径/验收判据），稳定约束才写它
-  - 入口会话 id（哪个会话发起的，界面和接口都按它取数）
+  - The breakdown of one job (steps + executing Agent + dependencies + deliverables + acceptance criteria) — my judgement, the platform doesn't think it up for me
+  - The shared requirements spec.md (frame size/length/word count/definitions/acceptance criteria); write it only for stable constraints
+  - The entry session id (which session started it; both the UI and the API read by it)
 outputs:
-  - 一个批次（`runtime/peer-batches/<批次id>.json`）+ 每步一条专属子会话
-  - plan.md（分工 + 进度 + 产物指纹 + 事件流水 + 返工记录），每个参与者都读它
-  - 每步的真实产物（文件带 sha256 / 回复 id / 链接）+ 校验结论
-  - 界面上一条「N/M 步完成」的收起行，点开一行一个 Agent
+  - One batch (`runtime/peer-batches/<batch id>.json`) + one dedicated sub-session per step
+  - plan.md (division of work + progress + artifact fingerprints + event log + rework record), read by every participant
+  - Each step's real artifact (file with sha256 / reply id / link) + the verification conclusion
+  - One collapsed row in the UI saying "N/M steps done", expanding to one line per Agent
 dependencies:
-  - 平台服务在跑（`/api/peer/*`）；命令封装：`scripts/peer.mjs`
-  - 引擎事实：`common/engine/peer/{model,derive,service,plan,store}.ts`、路由 `common/server/routes/peer.ts`
-  - 派活执行载体：`skills/dispatch-agent/scripts/dispatch.mjs`（由引擎登记为静默 job）
+  - The platform service is running (`/api/peer/*`); command wrapper: `scripts/peer.mjs`
+  - Engine facts: `common/engine/peer/{model,derive,service,plan,store}.ts`, route `common/server/routes/peer.ts`
+  - The dispatch execution carrier: `skills/dispatch-agent/scripts/dispatch.mjs` (registered as a silent job by the engine)
 next_skills:
   - dispatch-agent
   - background-run
@@ -24,212 +24,212 @@ next_skills:
   - new-requirement
 ---
 
-# Peer Collab —— 多 Agent 协作派活
+# Peer Collab — multi-Agent collaborative dispatch
 
-我是**入口**：把一件事拆成几步，每步交给一个领域 Agent，平台负责登记、跟踪、判「这一步到底做完了没有」、按产物局部返工。用户始终只面对一个入口，不必学「该拉谁」。
-
-```text
-用户 → 我拆解 → 批次（共享要求 spec.md + 步骤 DAG）
-                   ├─ 步骤1 → Agent A 的专属会话 → 产物（校验）
-                   ├─ 步骤2 → Agent B 的专属会话 → 产物（校验）   ← 依赖满足才放行
-                   └─ 步骤3 → Agent C 的专属会话 → 产物（校验）
-                   → plan.md（分工 + 进度 + 指纹 + 事件流水）→ 我汇总交付
-```
-
-## 1. 是什么 / 不是什么
+I am the **entry point**: split one job into steps, hand each step to a domain Agent, and the platform registers it, tracks it, judges "is this step really done", and reworks locally by artifact. The user always faces one single entry point and never has to learn "who should I pull in".
 
 ```text
-负责  **任何一次**把活交给另一个 Agent 都走这里登记——哪怕只有一步（界面只认批次：没批次＝没协作可看）
-      一件事拆成有依赖的几步 · 每步一个 Agent + 一条专属会话 · 并行/串行由依赖决定
-      进度与失败原因可见（产物校验、退出码、到期）· 按产物局部返工（只重做这一步和下游）
-      生成 plan.md 给所有参与者读、给用户回看 · 汇总交付
-不负责  多 Agent 群聊/互相协商（平台不做，别假装做了）· 自动规划分工（拆解是我的判断）
-      workflow 式确定性流程与审批 gate（那是 skills/workflow-ops）
-      把消息送到另一个 Agent 的底层传输（那是 skills/dispatch-agent 的脚本，本技能调它当执行器）
+User → I break it down → batch (shared requirements spec.md + steps DAG)
+                   ├─ step 1 → Agent A's dedicated session → artifact (verified)
+                   ├─ step 2 → Agent B's dedicated session → artifact (verified)   ← released only once dependencies are met
+                   └─ step 3 → Agent C's dedicated session → artifact (verified)
+                   → plan.md (division + progress + fingerprints + event log) → I aggregate and deliver
 ```
 
-## 2. 必须先知道的九条事实（都来自源码，不是印象）
-
-1. **一步 = 一条普通 job**（带 `batchId` / `taskId` / `silent`）+ 批次文件 `runtime/peer-batches/<id>.json`。job 结构没改，出事不会互相拖累。
-2. **状态不存，是推出来的**（`derive.ts`）：job 终态 + 产物校验 + 依赖是否完成 → 状态。「完成」的唯一依据是**产物校验通过**，不是模型自报。
-3. **没登记产物时自动兜底**：用该轮最后一条 assistant 回复当文本产物（界面标「自动登记」）。所以「写了报告却忘登记」不会被判失败；但**交付文件的任务不会因此得到文件产物**，必须登记 `kind:file`。
-4. **一步一条专属会话**：默认新建（`sessions.create(...)`），与用户自己的对话隔离；**同一会话不得同时挂两个未完成任务**（`assertSessionFree`），撞了会 400。
-5. **`add` 一个依赖已满足的步骤 = 立刻开跑**。这不是 bug，是契约：先把依赖链想清楚，再逐个 add。
-6. **结算不依赖有人看界面**：`settle` 在读取路径上跑，另有 30 秒定时器兜底（实测教训：只挂读取路径时，下游白等了 33 分钟）。
-7. **产物身份是内容指纹**：`sha256` + 大小；同时校验「早于本次开跑」的旧文件（`cp -p` 保留旧时间戳会被判失败）。**路径只是地址，指纹才是身份**。
-8. **计划文件就是派活指令的一部分**：每次派活前重写 `plan.md`，prompt 里给绝对路径要求先读——它是「每个 Agent 都看同一份分工」的唯一物理载体。
-9. **预算与上限**（`model.ts`）：一批 ≤ 12 步；单步默认 60 分钟，可 `--timeout-min`；返工上限 2 次（第 3 次 → `stuck` 等人）；到期的独占退出码 `3`，与「真失败 1」分开。
-
-## 3. 输入
+## 1. What it is / what it is not
 
 ```text
-Required  拆解：步骤标题、执行 Agent、依赖（无依赖 = 并行）、交付物、验收判据
-Required  入口会话 id（界面的收起行与「打开」都挂在它下面）
-Required  共享要求 spec.md：只放稳定约束（时长/画幅/字数/口径/验收），不放进度
-Optional  单步预算（--timeout-min）、复用已有子会话（--session）、换人（返工时 --agent）
-Derived   计划文件路径（与 spec.md 同目录；没有 spec 时落 `runtime/peer-plans/<批次id>.md`）
+Responsible  **every single** time work is handed to another Agent, register it here — even a single step (the UI only knows batches: no batch = no collaboration to show)
+      splitting one job into steps with dependencies · one Agent + one dedicated session per step · parallel or serial decided by dependencies
+      progress and failure reasons visible (artifact verification, exit code, expiry) · local rework by artifact (redo only this step and its downstream)
+      generating plan.md for every participant to read and the user to look back on · aggregate and deliver
+Not responsible  multi-Agent group chat / negotiating among Agents (the platform doesn't do it; don't pretend it does) · automatic planning of who does what (the breakdown is my judgement)
+      Workflow-style deterministic processes and approval Gates (that's skills/workflow-ops)
+      the low-level transport that delivers a message to another Agent (that's the script in skills/dispatch-agent; this Skill calls it as its executor)
 ```
 
-## 4. 流程（七步，每步有命令）
+## 2. Nine facts you must know first (all from the source, not impressions)
 
-> **路径约定**：下文 `<池根>` = 平台共享池根（注入里「元资产引用 → 位置」那行给的绝对路径，通常是
-> `<数据根>/shared-pool`）。池技能**没有副本在工作区**，所以一律用 `<池根>/skills/<name>/scripts/…`；
-> 写 `node skills/<name>/scripts/…` 是相对工作区解析的，必报 `MODULE_NOT_FOUND`（2026-11-12 实测）。
+1. **One step = one ordinary job** (carrying `batchId` / `taskId` / `silent`) + the batch file `runtime/peer-batches/<id>.json`. The job structure is unchanged, so one going wrong doesn't drag the others down.
+2. **State is not stored, it is derived** (`derive.ts`): job terminal state + artifact verification + whether dependencies are done → state. The only basis for "done" is **the artifact passing verification**, not the model's own claim.
+3. **With no artifact registered there is an automatic fallback**: the last assistant reply of that round serves as a text artifact (the UI marks it "auto-registered"). So "wrote the report but forgot to register it" is not judged failed; but **a task delivering a file does not get a file artifact that way** — you must register `kind:file`.
+4. **One dedicated session per step**: a new one by default (`sessions.create(...)`), isolated from the user's own conversation; **one session must not carry two unfinished tasks at the same time** (`assertSessionFree`), and a clash returns 400.
+5. **`add`-ing a step whose dependencies are already met = it starts running at once**. That is not a bug, it is the contract: think the dependency chain through first, then add one by one.
+6. **Settlement does not depend on anyone looking at the UI**: `settle` runs on the read path, with a 30-second timer as a backstop (a lesson from practice: with only the read path hooked in, a downstream step sat waiting 33 minutes for nothing).
+7. **An artifact's identity is its content fingerprint**: `sha256` + size; it also checks for old files dated before this run started (`cp -p` keeps the old timestamp and gets judged failed). **The path is only an address, the fingerprint is the identity**.
+8. **The plan file is part of the dispatch instruction**: rewrite `plan.md` before every dispatch and give its absolute path in the prompt, requiring it to be read first — it is the only physical carrier for "every Agent reads the same division of work".
+9. **Budgets and caps** (`model.ts`): ≤ 12 steps per batch; 60 minutes per step by default, adjustable with `--timeout-min`; rework capped at 2 (the 3rd → `stuck` waiting for a human); expiry has its own exit code `3`, kept apart from "really failed 1".
 
-先用 `--help` 校准参数：`node <池根>/skills/peer-collab/scripts/peer.mjs --help`。平台地址由 `CYBER_AGENTS_API_BASE`/`CYBER_AGENTS_PORT` 自动解析，**不要手写端口**。
+## 3. Inputs
 
-### 4.1 先写共享要求
+```text
+Required  the breakdown: step titles, executing Agent, dependencies (no dependency = parallel), deliverables, acceptance criteria
+Required  the entry session id (both the UI's collapsed row and "open" hang under it)
+Required  the shared requirements spec.md: stable constraints only (length/frame size/word count/definitions/acceptance), no progress
+Optional  per-step budget (--timeout-min), reuse an existing sub-session (--session), change the Agent (--agent on rework)
+Derived   the plan file path (same directory as spec.md; with no spec it lands at `runtime/peer-plans/<batch id>.md`)
+```
+
+## 4. The flow (seven steps, each with a command)
+
+> **Path convention**: `<pool-root>` below = the platform Shared Pool root (the absolute path given by the "meta-asset reference → location" line in your injection, usually
+> `<data root>/shared-pool`). Pool Skills have **no copy in the workspace**, so always use `<pool-root>/skills/<name>/scripts/…`;
+> writing `node skills/<name>/scripts/…` resolves relative to the workspace and always ends in `MODULE_NOT_FOUND` (observed 2026-11-12).
+
+Check the arguments with `--help` first: `node <pool-root>/skills/peer-collab/scripts/peer.mjs --help`. The platform address is resolved automatically from `CYBER_AGENTS_API_BASE`/`CYBER_AGENTS_PORT` — **don't hard-code the port**.
+
+### 4.1 Write the shared requirements first
 
 ```bash
-mkdir -p <产物目录>
-# 写 spec.md：一句话目标、受众、交付规格（时长/分辨率/字数/字体/术语）、验收判据、已知限制
+mkdir -p <artifact directory>
+# write spec.md: one-line goal, audience, delivery spec (length/resolution/word count/font/terminology), acceptance criteria, known limits
 ```
-没有 spec 的批次 = 没有判据：后面每个 Agent 都会按自己的口味做，返工时也没有「原来的标准」可引用。
+A batch without a spec = no criteria: every Agent downstream does it to its own taste, and at rework time there is no "original standard" to refer to.
 
-### 4.2 拆步骤（我自己的判断，平台不做）
+### 4.2 Breaking it into steps (my own judgement; the platform doesn't do it)
 
-**选执行 Agent 前先读它的 `agent.md`**：`<数据根>/agents/<名字>/agent.md` 的 H1 与职责段就是权威说明（`<数据根>` 通常是 `~/.local/share/cyber-agents`）。别凭名字或 `.agent/manifest.yaml` 里那行 `description` 猜——有的写得全、有的只有几个字。平台不维护 Agent 注册表，也没有 peer 名单注入，想知道谁能干什么就读它的 `agent.md`。
+**Before choosing the executing Agent, read its `agent.md`**: the H1 and Responsibilities section of `<data root>/agents/<name>/agent.md` are the authoritative description (`<data root>` is usually `~/.local/share/cyber-agents`). Don't guess from the name or the `description` line in `.agent/manifest.yaml` — some are written in full, some are a couple of words. The platform keeps no Agent registry and injects no peer roster, so to find out who can do what, read that Agent's `agent.md`.
 
-每步写清四件事，缺一件就会在返工时反噬：
+Spell out four things for each step; miss one and it bites back at rework time:
 
-| 字段 | 写什么 | 反例 |
+| Field | What to write | Anti-example |
 |---|---|---|
-| `--title` | 这一步干什么，一句话 | 「处理一下素材」 |
-| `--goal` | 交给它时要做什么（进 prompt） | 与标题重复、没有额外信息 |
-| `--accept` | 什么算做完（返工时原样给回去） | 「质量好」 |
-| 交付物 | 具体文件绝对路径（进 `--accept`） | 「产出音频」 |
+| `--title` | what this step does, in one line | "deal with the material" |
+| `--goal` | what it must do when handed the job (goes into the prompt) | repeating the title, no extra information |
+| `--accept` | what counts as done (handed back verbatim at rework time) | "good quality" |
+| deliverable | the concrete absolute file path (goes into `--accept`) | "produce audio" |
 
-**依赖判据**：B 只要 A 的一件产物 → `--deps A`；需要两份齐 → `--deps A,B`；无依赖 → 并行，什么都不传。串行不是保守，是浪费：真实产线里「旁白 TTS」与「素材生成」本来就并行。
+**Dependency criterion**: B needs only one artifact from A → `--deps A`; needs both → `--deps A,B`; no dependency → parallel, pass nothing. Serial is not conservative, it is wasteful: in a real pipeline "narration TTS" and "material generation" are parallel anyway.
 
-### 4.3 开批次
-
-```bash
-P="node <池根>/skills/peer-collab/scripts/peer.mjs"
-$P create --owner-agent <我的名字> --owner-session <入口会话id> \
-  --title "<一件事>" --spec <产物目录>/spec.md
-```
-
-### 4.4 逐步加（根节点先加，下游随后）
+### 4.3 Open a batch
 
 ```bash
-$P add --batch <批次id> --agent 内容写手 --title "写 30 秒分镜脚本" \
-  --goal "六镜各 5 秒，末段 112 字旁白连读稿" \
-  --accept "out/script.md 存在，六镜齐全，旁白 100~130 字" --timeout-min 20
-$P add --batch <批次id> --agent 语音工作室 --title "按旁白稿配音" --deps <上一步任务id> \
-  --accept "out/voice.mp3 存在且 ≥ 30 秒"
-$P add --batch <批次id> --agent 视频工作室 --title "合成成片" --deps <脚本id>,<配音id>,<素材id> \
-  --accept "out/demo.mp4 存在，1600x900，时长 25~35 秒"
+P="node <pool-root>/skills/peer-collab/scripts/peer.mjs"
+$P create --owner-agent <my name> --owner-session <entry session id> \
+  --title "<one job>" --spec <artifact directory>/spec.md
 ```
-`add` 打印的「已派出 / 已排队（等上游）」与任务 id、子会话 id 都要记下——返工、叫停、登记产物全靠它们。
 
-### 4.5 观察（不要轮询干等）
+### 4.4 Add step by step (roots first, downstream after)
 
 ```bash
-$P show --owner <入口会话id>            # 最近一批，一行一步：状态/执行/耗时/派过几次
-$P show --owner <入口会话id> --batch <批次id>
-$P plan --batch <批次id>                # 分工+进度+指纹+事件流水（顺手落盘）
+$P add --batch <batch id> --agent content-writer --title "write a 30-second storyboard script" \
+  --goal "six shots of 5 seconds each, closing 112-character narration read in one go" \
+  --accept "out/script.md exists, all six shots present, narration 100~130 characters" --timeout-min 20
+$P add --batch <batch id> --agent voice-studio --title "voice the narration script" --deps <previous step task id> \
+  --accept "out/voice.mp3 exists and is ≥ 30 seconds"
+$P add --batch <batch id> --agent video-studio --title "assemble the final cut" --deps <script id>,<voice id>,<material id> \
+  --accept "out/demo.mp4 exists, 1600x900, runs 25~35 seconds"
 ```
-跨回合才出结果 → 用 `background-run` 登记一条托管任务（或告诉用户稍后回来看），**不要在回合里 sleep 轮询**。
-等派活结果**不用自己登记任务**：整批活全部落地时，平台会叫醒发起会话一次（2026-11-09 起）。
-若你确实要自己盯（例如只等某一步），登记必须带 `--batch <批次id>`：不带标记界面会在下面再说一遍
-「后台 1 条任务在跑」，用户看到的就是同一件事说两遍。
+What `add` prints — "dispatched" / "queued (waiting on upstream)" — and the task id and sub-session id must all be noted down: rework, cancellation, and artifact registration all rely on them.
 
-### 4.6 状态 → 动作（决策表，唯一依据是 `show` 的真状态）
+### 4.5 Observe (don't poll in a loop)
 
-| 状态 | 含义（事实） | 动作 |
+```bash
+$P show --owner <entry session id>            # the latest batch, one line per step: status/agent/elapsed/attempts
+$P show --owner <entry session id> --batch <batch id>
+$P plan --batch <batch id>                # division + progress + fingerprints + event log (written to disk on the way)
+```
+Results that only arrive across turns → register a managed job with `background-run` (or tell the user to come back later), **don't sleep-poll inside the turn**.
+For waiting on dispatch results **you do not register a job yourself**: when the whole batch lands, the platform wakes the originating session once (since 2026-11-09).
+If you really do want to watch it yourself (say, waiting on one step only), the registration must carry `--batch <batch id>`: without the marker the UI will repeat further down
+"1 background task running", and the user sees the same thing said twice.
+
+### 4.6 State → action (decision table; the only basis is the real state from `show`)
+
+| State | Meaning (fact) | Action |
 |---|---|---|
-| `queued` | 上游没做完，还没派 | 什么都不做；看 `blockedBy` 是哪一步 |
-| `pending` | 已登记 job，还没起跑 | 等；超过 1 分钟仍 pending 就查 job 日志（`job-ops`） |
-| `running` | 正在跑 | 等；界面显示已跑多久 |
-| `done` | 产物校验通过 | 不用点「通过」，平台自动放行下游 |
-| `rejected` | 我明确打回后重跑中 | 它会带着 `--note` 那句要求重做 |
-| `failed` | 进程退出码非 0 | 看 `failureDetail` → `retry`（原样重跑）或 `rework`（换要求/换人） |
-| `expired` | 到预算上限被停 | `extend`（预算 ×1.5 重派）或 `rework` 收窄范围 |
-| `noOutput` | 跑完了但没产物、也没回复 | 先看它的会话：真没做 vs 忘登记；忘登记就 `artifact` 补登，真没做就 `rework` |
-| `stuck` | 返工超过 2 次 | 停止自动重试，交给人决定：`retry`（清掉返工计数后重派）/ `abandon` |
-| `sessionGone` | 子会话没了 | `abandon`（或新建任务），不要 retry 一个不存在的会话 |
-| `cancelled` | 已叫停/放弃 | 要接着做就新建一步，别复用 |
+| `queued` | upstream isn't done, not dispatched yet | do nothing; look at `blockedBy` for which step |
+| `pending` | the job is registered, not started yet | wait; if it is still pending after 1 minute, check the job log (`job-ops`) |
+| `running` | running | wait; the UI shows how long it has been running |
+| `done` | artifact verified | no need to click "pass"; the platform releases the downstream automatically |
+| `rejected` | re-running after I explicitly rejected it | it redoes the work carrying the requirement in `--note` |
+| `failed` | process exit code non-zero | look at `failureDetail` → `retry` (re-run as-is) or `rework` (change the requirement / the Agent) |
+| `expired` | stopped at the budget cap | `extend` (re-dispatch with budget ×1.5) or `rework` to narrow the scope |
+| `noOutput` | finished, but no artifact and no reply | look at its session first: really didn't do it vs forgot to register; if it forgot, register it via `artifact`; if it really didn't, `rework` |
+| `stuck` | reworked more than twice | stop automatic retries and hand it to a human: `retry` (clear the rework count and re-dispatch) / `abandon` |
+| `sessionGone` | the sub-session is gone | `abandon` (or add a new step); don't retry a session that no longer exists |
+| `cancelled` | cancelled / abandoned | to carry on, add a new step — don't reuse this one |
 
-### 4.7 返工（用户说「这处细节要改」时）
-
-```bash
-# 只重做这一步 + 它的下游；上游产物原样复用，绝不整链重跑
-$P rework --batch <批次id> --task <步骤id> \
-  --note "配音换成带口音的自媒体口播，语速略快" [--agent 自媒体口播]
-```
-- `--note` **必填**：没有「要改什么」就重跑 = 拿同一份规格再赌一次。
-- 级联是硬约束：配音重做后成片必须作废重做，否则会出现「配音换了、成片还是旧的」这种假完成。
-- 返工上下文由平台一次给全：这一步原来要做什么、验收判据、上一版交的文件（路径不变）、上游产物（带指纹，直接用）、不许碰的其它产物、哪几步会连带作废。
-- **`reject` 与 `rework` 不是一回事**：`reject` 只重跑这一步、**不动下游**；只有下游确实不依赖它的产物时才用 `reject`。
-
-### 4.8 收尾与交付
+### 4.7 Rework (when the user says "this detail needs changing")
 
 ```bash
-$P plan --batch <批次id>     # 汇报底稿：每步谁做的、方法原话、产物路径+指纹、耗时、返工记录
+# redo only this step + its downstream; upstream artifacts are reused as-is, never re-run the whole chain
+$P rework --batch <batch id> --task <step id> \
+  --note "swap the voice for a creator read with an accent, a touch faster" [--agent creator-voiceover]
 ```
-交付时给用户：成品的绝对路径（或附件）+ 一句结果 + `plan.md` 路径。**不要**把「某步 done」当成「这件事成了」——用户要的是成品，而最终那一步（通常是评审/合成）才产出成品。
+- `--note` is **mandatory**: re-running with no "what to change" = betting again on the same spec.
+- Cascading is a hard constraint: after the voice is redone the final cut must be scrapped and redone, otherwise you get the fake completion "new voice, old cut".
+- The rework context is handed over whole by the platform in one go: what this step was originally meant to do, the acceptance criteria, the files handed in last time (paths unchanged), the upstream artifacts (with fingerprints, use them directly), the other artifacts it must not touch, and which steps get voided along with it.
+- **`reject` and `rework` are not the same thing**: `reject` re-runs only this step and **does not touch the downstream**; use `reject` only when the downstream genuinely does not depend on its artifact.
 
-## 5. 判断：用哪种协作方式
+### 4.8 Wrapping up and delivering
+
+```bash
+$P plan --batch <batch id>     # the basis for the report: who did each step, the method in their own words, artifact path + fingerprint, elapsed, rework record
+```
+When delivering, give the user: the absolute path of the finished product (or the attachment) + one line on the result + the `plan.md` path. **Do not** treat "a step is done" as "the job is done" — the user wants the finished product, and only the final step (usually review/assembly) produces it.
+
+## 5. Deciding: which form of collaboration
 
 ```text
-IF  要把活交给另一个 Agent（单步也算）→ peer-collab（本技能）：单步就是 1 步批次
-ELSE IF 步骤与顺序事先定死、每步要人审批 → workflow（workflow-ops）
-ELSE IF 只有一件事、自己能可靠做完 → 自己做，别为协作而协作
+IF  work is being handed to another Agent (even a single step) → peer-collab (this Skill): a single step is a 1-step batch
+ELSE IF the steps and their order are fixed up front and each step needs human approval → Workflow (workflow-ops)
+ELSE IF it is one thing you can reliably do yourself → do it yourself; don't collaborate for collaboration's sake
 ```
 
-`dispatch-agent` **不是**「更轻的派发通道」：它是本技能调用的执行器（传一条消息、取一次回复）。
-一旦目标是别的 Agent，就先有批次再有消息——否则界面没有协作行、返工也没有依据。
+`dispatch-agent` **is not** "a lighter dispatch channel": it is the executor this Skill calls (send one message, fetch one reply).
+Once the target is another Agent, the batch comes before the message — otherwise the UI has no collaboration row and rework has no basis.
 
-## 6. 硬约束
+## 6. Hard constraints
 
-1. **「完成」只认产物校验**：不采信「我做完了」，也不因为退出码 0 就宣布成功。
-2. **交付文件的步骤，验收判据里写死路径**；否则自动文本兜底会让「没交文件」看起来像做完了。
-3. **一条会话只挂一个活跃任务**：并行靠多会话，不靠复用同一条会话。
-4. **返工必须带一句话**；不给要求就重跑等于掷骰子。
-5. **不替失败编结论**：某步失败就照实说「卡在第 N 步 + 真实原因」，不写「已完成（部分）」。
-6. **共享要求变了就 `spec` 升版本**：旧产物必须被怀疑，否则下游按旧规格继续做。
-7. **不静默改别人正在跑的产物文件**：要停先 `cancel`（会连带中止目标会话的当前这一轮）。
-8. **派活必登记**：把活交给别的 Agent，就先登记批次（一步就是一步）；不登记 = 界面看不见、返工无依据。
+1. **"Done" recognises only artifact verification**: no credence to "I have finished", and no success declared just because the exit code is 0.
+2. **For steps that deliver files, hard-code the path in the acceptance criteria**; otherwise the automatic text fallback makes "no file handed in" look finished.
+3. **One session carries one active task**: parallelism comes from more sessions, not from reusing one.
+4. **Rework must carry a sentence**; re-running without requirements is rolling dice.
+5. **Don't make up a conclusion for a failure**: when a step fails, say plainly "stuck at step N + the real reason"; never write "completed (partly)".
+6. **When the shared requirements change, bump the `spec` version**: old artifacts must be treated as suspect, otherwise the downstream keeps working to the old spec.
+7. **Don't silently edit artifact files someone else is working on**: to stop, `cancel` first (which also aborts the current turn of the target session).
+8. **Dispatch must be registered**: hand work to another Agent only after registering a batch (one step is still one step); unregistered = invisible in the UI, no basis for rework.
 
-## 7. 反模式
+## 7. Anti-patterns
 
 ```text
-先 add 一堆再想依赖        → 第一个没有依赖的步骤会立刻开跑，后面才发现顺序错了
-accept 写「质量好」         → 校验不了，返工时你自己也说不清原来要求什么
-把 spec 当进度本就往里追加  → 版本失义；进度只进 plan.md
-用 reject 改下游也会变的东西 → 下游会拿旧产物报「完成」
-expired 当失败处理          → 按钮和判断都错（那是预算不够，不是它做错了）
-在回合里 sleep 等长任务      → 用 background-run + 回调，别耗光往返
+add a pile first and think about dependencies later → the first step with no dependency starts running at once; you find out the order is wrong afterwards
+write "good quality" as accept                      → it can't be verified, and at rework time you yourself can't say what was originally asked for
+append to spec as if it were a progress log          → the version loses meaning; progress goes only into plan.md
+use reject on something whose downstream also changes → the downstream reports "done" against the stale artifact
+treat expired as a failure                           → both the button and the judgement are wrong (that's the budget running out, not it doing wrong)
+sleep inside the turn waiting for a long task        → use background-run + a callback; don't burn the round-trip budget
 ```
 
-## 8. 验收（能真跑的判据）
+## 8. Acceptance (criteria that can really be run)
 
-- `show` 里每一步都有 `status` 与 `elapsedMs`，没有「凭空显示的进度」。
-- 任取一步：`plan.md` 里能看到它由谁做、交了什么（绝对路径 + sha256 前 12 位）、校验结论。
-- 依赖不满足的步骤显示 `queued` 并指出在等哪一步，而不是显示「运行中」。
-- 返工一步后：上游产物文件的 sha256 不变，下游被重置并重跑。
-- 超时的一步显示 `expired`（不是 `failed`），且能 `extend`。
-- 全批结束能给出成品路径；失败时能指出停在第几步、真实原因是什么。
+- In `show`, every step has `status` and `elapsedMs`; there is no "progress out of thin air".
+- Take any step: in `plan.md` you can see who did it, what it handed in (absolute path + first 12 chars of sha256), and the verification conclusion.
+- A step whose dependencies aren't met shows `queued` and names which step it is waiting on, rather than showing "running".
+- After reworking a step: the upstream artifact files' sha256 stay the same, while the downstream is reset and re-run.
+- A step that ran out of time shows `expired` (not `failed`), and can be `extend`ed.
+- At the end of a batch you can give the finished product's path; on failure you can point at the step it stopped at and the real reason.
 
-## 9. 已知限制（诚实版，别在用户面前假装）
+## 9. Known limits (the honest version; don't pretend in front of the user)
 
-1. **没有批次详情路由**：详情只能从发起会话侧取 → `show` 必须带 `--owner`。
-2. **没有「整批一次叫停」**：要逐个 `cancel`（`cancel` 会尽力中止目标会话的当前这一轮；中止是尽力而为，不是强杀保证）。
-3. **依赖只能在 add 时定**：事后改依赖要重新加一步或走返工，不能在原地改。
-4. **界面只显示最近一批**：旧批次不删，回看走 `plan.md`。
-5. **文件产物不校验内容对不对**（有 sha256 与大小、时长，但没有「内容是否正确」）。内容对不对由最终评审那一步判断，且评审结论也是文本产物——**最终仍要人看一眼成品**。
-6. **子会话里用户自己的对话会与任务抢执行位**：该会话正跑任务时给它发消息会 `Session is busy`（这是平台契约）。
+1. **There is no batch detail route**: details can only be fetched from the originating session side → `show` must take `--owner`.
+2. **There is no "stop the whole batch at once"**: `cancel` them one by one (`cancel` does its best to abort the target session's current turn; the abort is best-effort, not a guaranteed kill).
+3. **Dependencies can only be set at add time**: changing them afterwards means adding another step or going through rework; they can't be edited in place.
+4. **The UI shows only the latest batch**: old batches aren't deleted; look back through `plan.md`.
+5. **File artifacts are not checked for whether the content is right** (there is sha256 and size and duration, but no "is the content correct"). Whether the content is right is judged by the final review step, and the review conclusion is itself a text artifact — **a human still has to look at the finished product in the end**.
+6. **The user's own conversation in a sub-session competes with the task for the execution slot**: sending it a message while that session is running a task gives `Session is busy` (that is the platform contract).
 
-## 10. 协作
+## 10. Collaboration
 
 ```text
-先   dispatch-agent（单次点对点派活）· new-requirement（要先设计再动手时）
-中   background-run（长任务托管 + 回调）· job-ops（查 job 日志与产物）
-后   llm-wiki-ops（把可复用结论沉淀成知识）· self-improve（这类协作反复出问题时改机制）
+before  dispatch-agent (a single point-to-point dispatch) · new-requirement (when design comes before acting)
+during  background-run (hosting long tasks + callbacks) · job-ops (checking job logs and artifacts)
+after   llm-wiki-ops (landing reusable conclusions as Knowledge) · self-improve (changing the mechanism when this kind of collaboration keeps going wrong)
 ```
 
-## 11. 版本
+## 11. Versions
 
-- v1.0.0（2026-11-03）：从「产品演示片 / 教学宣传片」两次真实协作里沉淀；含 `scripts/peer.mjs` 命令封装（list/show/plan/create/add/artifact/rework/retry/extend/cancel/abandon/spec）。
-- v1.1.1（2026-11-12）：命令示例改成池根绝对路径（`node <池根>/skills/peer-collab/scripts/peer.mjs`）。原文写 `node skills/peer-collab/scripts/peer.mjs`，是相对工作区解析的——池技能没有副本在工作区，照抄必报 `MODULE_NOT_FOUND`，每次多一次失败往返。
-- v1.1.2（2026-12-19）：§4.2 加选人依据——要了解某个 Agent 具体干嘛，读它的 `agent.md`（manifest 的 `description` 只有一句话，不一定准）；平台不维护注册表。
+- v1.0.0 (2026-11-03): distilled from two real collaborations ("product demo video" / "teaching promo video"); includes the `scripts/peer.mjs` command wrapper (list/show/plan/create/add/artifact/rework/retry/extend/cancel/abandon/spec).
+- v1.1.1 (2026-11-12): command examples switched to the absolute pool-root path (`node <pool-root>/skills/peer-collab/scripts/peer.mjs`). The original wrote `node skills/peer-collab/scripts/peer.mjs`, which resolves relative to the workspace — pool skills have no copy in the workspace, so copying it always gives `MODULE_NOT_FOUND`, one extra failed round-trip every time.
+- v1.1.2 (2026-12-19): §4.2 adds the basis for picking who does it — to learn what a given Agent actually does, read its `agent.md` (the manifest's `description` is one sentence and not necessarily accurate); the platform keeps no registry.

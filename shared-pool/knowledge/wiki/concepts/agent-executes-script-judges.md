@@ -1,35 +1,35 @@
-# 二元分工：Agent 执行，脚本裁判
+# Binary Division of Labor: Agent Executes, Script Judges
 
-## 来源
+## Source
 
-- 实战来源：wechat-public-agent 的分步流水线。
-- 置信度：高。
+- Origin: the step-by-step pipeline of wechat-public-agent.
+- Confidence: high.
 
-## 内容
+## Content
 
-一个自动化任务流水线中，LLM 与脚本职责二元分离：
+In an automated task pipeline, LLM and script responsibilities split in two:
 
-| 角色 | 承担者 | 负责什么 |
+| Role | Held by | Owns |
 |---|---|---|
-| 执行者 | Agent（LLM） | 需要方法论和创造力的工作 |
-| 裁判 | 脚本 / Gate | 机械可判定的验收 |
+| Executor | Agent (LLM) | work that needs methodology and creativity |
+| Judge | Script / Gate | mechanically decidable acceptance |
 
-一句话：**Agent 负责做，Gate 负责查。**
+In one line: **the Agent does the work, the Gate does the checking.**
 
-核心机制：
+Core mechanism:
 
 ```text
 Unit
  ↓
 Action
  ↓
-Agent 产生真实产物
+Agent produces a real artifact
  ↓
-Gate 检查
- ├─ PASS → 下一 Unit
- └─ FAIL → 当前 Unit 修复 / 重试
+Gate checks
+ ├─ PASS → next Unit
+ └─ FAIL → fix / retry in the current Unit
 ```
 
-落盘产物是事实来源；Agent 自己宣称完成不能替代 Gate。空响应视为失败；失败修复应尽可能复用同一 Session。
+Persisted artifacts are the source of truth; the Agent's own claim of completion cannot replace the Gate. An empty response counts as failure; fixing a failure should reuse the same Session wherever possible.
 
-主观质量判断不强行机械化，必要时保留人工终审。
+Subjective quality judgments are not forced into mechanical checks; keep a human final review where needed.

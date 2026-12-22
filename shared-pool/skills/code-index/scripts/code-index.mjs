@@ -1,34 +1,34 @@
 #!/usr/bin/env node
 /**
- * code-index —— 给任意（大）项目建一份「放在项目目录里」的内容索引，让「这段功能在哪」一次调用命中。
+ * code-index — builds a maintainable content index inside any (large) project, so "where is this feature" hits in one call.
  *
- * 索引目录 <project>/.codeindex/ —— 机器部分可随时重建，语义部分（map.md / aliases.json）会 git 提交、越用越准：
- *   files.json   每文件：语言/LOC/符号/块(start-end)/token 列表/依赖(from import)/调用(calls)
- *   post.json    倒排表 token → "gcid:权重,..."（gcid = fileIdx<<12 | chunkIdx）
- *   graph.json   路由表 + 反向依赖（谁 import 谁）+ 测试文件表
- *   map.md       人/AI 积累的「需求 → 文件」，命中即顶到最前
- *   aliases.json 领域黑话 → 英文标识符
- *   .gitignore   除 map.md / aliases.json 外全部忽略
+ * Index directory <project>/.codeindex/ — the machine part can be rebuilt at any time; the semantic part (map.md / aliases.json) is committed to git and gets sharper with use:
+ *   files.json   per file: language/LOC/symbols/chunks(start-end)/token list/deps(from imports)/calls
+ *   post.json    inverted index token → "gcid:weight,..." (gcid = fileIdx<<12 | chunkIdx)
+ *   graph.json   route table + reverse deps (who imports whom) + test file table
+ *   map.md       human/AI-curated "request → file" map; a hit jumps to the top
+ *   aliases.json domain slang → English identifiers
+ *   .gitignore   ignores everything except map.md / aliases.json
  *
- * 用法：
- *   node code-index.mjs init   [--root DIR] [--force]        # 首次建索引（幂等）
- *   node code-index.mjs build  [--root DIR] [--full]         # 全量/增量重建
- *   node code-index.mjs sync   [--root DIR]                  # 只补改动的文件
- *   node code-index.mjs find   "<一句需求>" [--root DIR] [--limit 6] [--in 路径] [--json] [--no-map]
- *   node code-index.mjs explain <符号|文件> [--root DIR]      # 定义 + 谁用 + 用了谁
- *   node code-index.mjs impact  <文件|符号> [--root DIR] [--depth 3]   # 改这里会波及谁
- *   node code-index.mjs routes  [子串] [--root DIR]          # 路由/端点表
- *   node code-index.mjs doctor  [--root DIR]                 # 新鲜度/缺口/规模体检
- *   node code-index.mjs teach  "<需求词>" "<文件>[:行]" ["说明"]  # = map-add + 立刻复测（越用越准的入口）
-  node code-index.mjs map-add "<需求词>" "<文件>[:行]" ["说明"]
- *   node code-index.mjs alias-add "<中文词>" "en1,en2"
-  node code-index.mjs probe  <相对路径> [行号]              # 看某块实际进了索引的词与权重（排查命中问题）
-  node code-index.mjs check  [--root DIR]                  # 同 doctor，但索引过期时退出码 1（CI/hook 用）
-  node code-index.mjs stats  [--root DIR]                  # doctor + 用法统计（问过什么、该教哪几条）
-  node code-index.mjs hook   [--root DIR] [--file F] [--check]   # 往 AGENTS.md/CLAUDE.md 写「先查索引」的规矩
+ * Usage:
+ *   node code-index.mjs init   [--root DIR] [--force]        # first-time index build (idempotent)
+ *   node code-index.mjs build  [--root DIR] [--full]         # full/incremental rebuild
+ *   node code-index.mjs sync   [--root DIR]                  # only refresh changed files
+ *   node code-index.mjs find   "<one-line request>" [--root DIR] [--limit 6] [--in PATH] [--json] [--no-map]
+ *   node code-index.mjs explain <symbol|file> [--root DIR]      # definition + who uses it + what it uses
+ *   node code-index.mjs impact  <file|symbol> [--root DIR] [--depth 3]   # who is affected by changing this
+ *   node code-index.mjs routes  [substring] [--root DIR]          # route/endpoint table
+ *   node code-index.mjs doctor  [--root DIR]                 # freshness/gap/size checkup
+ *   node code-index.mjs teach  "<request phrase>" "<file>[:line]" ["note"]  # = map-add + immediate re-rank (the gets-sharper entry point)
+  node code-index.mjs map-add "<request phrase>" "<file>[:line]" ["note"]
+ *   node code-index.mjs alias-add "<term>" "en1,en2"
+  node code-index.mjs probe  <relative path> [line]              # show the tokens and weights a chunk actually indexed (debugging misses)
+  node code-index.mjs check  [--root DIR]                  # same as doctor, but exit code 1 when the index is stale (for CI/hook)
+  node code-index.mjs stats  [--root DIR]                  # doctor + usage stats (what was asked, which lines to teach)
+  node code-index.mjs hook   [--root DIR] [--file F] [--check]   # write the "check the index first" rule into AGENTS.md/CLAUDE.md
  *
- * 零依赖（Node 标准库 + 可选 git/rg）。查询前会自动检测改动并增量同步（CODEINDEX_NO_SYNC=1 可关）。
- * 使用记录落 .codeindex/usage.jsonl（不入库）；init 会顺手把「先查索引」的规矩写进 AGENTS.md。
+ * Zero dependencies (Node stdlib + optional git/rg). Queries auto-detect changes and sync incrementally (CODEINDEX_NO_SYNC=1 disables).
+ * Usage records go to .codeindex/usage.jsonl (not committed); init also writes the "check the index first" rule into AGENTS.md.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -46,7 +46,7 @@ const CHUNK_STRIDE = 4096;
 
 let lastSync = null;
 
-// ---------------------------------------------------------------- 文件种类
+// ---------------------------------------------------------------- File kinds
 
 const LANG_OF = {
   ts: "ts", tsx: "ts", mts: "ts", cts: "ts", js: "js", jsx: "js", mjs: "js", cjs: "js",
@@ -66,12 +66,12 @@ const TEST_FILE = /(^|\/)(__tests__|__mocks__|tests?|spec|e2e)\/|\.(test|spec)\.
 const DOC_PATH = /(^|\/)(docs?|documentation)\//i;
 
 const MAX_FILE_BYTES = 1_500_000;
-const MAX_FILES = 60_000; // 兜底：误把家目录/全盘当项目时不至于卡死
+const MAX_FILES = 60_000; // safety cap: don't hang if the home dir or the whole disk is mistaken for a project
 const MAX_CHUNKS = 4096;
 const MAX_TOKENS_PER_CHUNK = 140;
 const MAX_CHUNK_LINES = 250;
 
-/** 通用黑话 → 英文标识符（跨项目通用；项目词写进 .codeindex/aliases.json）。 */
+/** Common slang → English identifiers (project-neutral; project-specific terms go into .codeindex/aliases.json). */
 const BUILTIN_ALIAS = {
   会话: ["session", "conversation", "chat"], 数据: ["data", "dataset", "store", "persist"], 目录: ["dir", "directory", "folder", "home", "path"], 搜索: ["search", "query", "filter"], 定时任务: ["schedule", "cron", "timer"],
   后台任务: ["job", "task", "background"], 工作流: ["workflow", "pipeline", "step"], 技能: ["skill"],
@@ -126,18 +126,18 @@ const let var function return export default import require class extends implem
 str int float bool boolean string number any object tuple unknown never
 has is a an on at by or of`.split(/\s+/).filter(Boolean));
 
-// ---------------------------------------------------------------- 小工具
+// ---------------------------------------------------------------- Helpers
 
 const CJK = /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/;
 const CJK_RUN = /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]+/g;
-/** 读文本：UTF-8 优先；非法字节回退 GBK（国内老项目源码大量是 GBK/GB18030），再退 latin1，绝不丢弃文件。 */
+/** Read text: UTF-8 first; invalid bytes fall back to GBK (many legacy projects in China are GBK/GB18030), then latin1 — never drop a file. */
 const readIf = (p) => {
   let buf;
   try { buf = fs.readFileSync(p); } catch { return ""; }
-  if (buf.includes(0)) return ""; // 二进制
-  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { /* 不是 UTF-8 */ }
+  if (buf.includes(0)) return ""; // binary
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { /* not UTF-8 */ }
   for (const enc of ["gb18030", "big5", "latin1"]) {
-    try { return new TextDecoder(enc).decode(buf); } catch { /* 该编码不可用 */ }
+    try { return new TextDecoder(enc).decode(buf); } catch { /* encoding unavailable */ }
   }
   return buf.toString("latin1");
 };
@@ -147,10 +147,10 @@ const extOf = (p) => { const b = p.split("/").pop(); return b.includes(".") ? b.
 const langOf = (p) => LANG_OF[extOf(p)] ?? null;
 const now = () => new Date().toISOString();
 
-/** 标识符/路径 → 词（驼峰、下划线、点、斜杠都拆开） */
+/** Identifier/path → words (splits camelCase, underscores, dots and slashes) */
 function words(s) {
   const out = [];
-  // 数字后面跟大写不拆（A2A、S3、H264 是完整标识符）；只在「小写→大写」或「数字→Abc」处拆驼峰
+  // uppercase right after digits stays together (A2A, S3, H264 are whole identifiers); camelCase splits only at lower→Upper or digit→Abc
   for (const piece of String(s)
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/([0-9])([A-Z][a-z])/g, "$1 $2")
@@ -161,7 +161,7 @@ function words(s) {
   return out;
 }
 
-/** 匹配用的归一化：小写 + 去空白（中文问法里空格只是断词噪声，不能参与子串比较） */
+/** Normalization for matching: lowercase + strip whitespace (spaces in Chinese queries are just word-break noise and must not take part in substring comparison) */
 const norm = (s) => String(s).toLowerCase().replace(/\s+/g, "");
 
 function stripNoise(q) {
@@ -214,11 +214,11 @@ const useMap = !flags.has("--no-map");
 const noSync = flags.has("--no-sync") || process.env.CODEINDEX_NO_SYNC === "1";
 
 if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
-  console.error(`项目根不存在: ${root}`);
+  console.error(`Project root not found: ${root}`);
   process.exit(64);
 }
 
-// ---------------------------------------------------------------- 文件清单
+// ---------------------------------------------------------------- File inventory
 
 function gitFiles() {
   const r = spawnSync("git", ["-C", root, "ls-files", "-z", "-co", "--exclude-standard", "--", "."], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -234,7 +234,7 @@ function walkFiles() {
     for (const e of ents) {
       const next = rel ? `${rel}/${e.name}` : e.name;
       if (SKIP_DIR.test(next) || SKIP_FILE.test(next)) continue;
-      if (out.length >= MAX_FILES) { console.error(`文件数超过 ${MAX_FILES}，已截断——请用 --root 指到子目录或加 .codeignore`); break; }
+      if (out.length >= MAX_FILES) { console.error(`File count exceeds ${MAX_FILES}, truncated — point --root at a subdirectory or add .codeignore`); break; }
       if (e.isDirectory()) walk(next);
       else if (e.isFile()) out.push(next);
     }
@@ -243,7 +243,7 @@ function walkFiles() {
   return out;
 }
 
-/** 当前文件清单（含 size/mtime），只保留会被索引的种类。 */
+/** Current file inventory (with size/mtime), keeping only the kinds that get indexed. */
 function collect() {
   const list = gitFiles() ?? walkFiles();
   const out = [];
@@ -264,16 +264,16 @@ const headCommit = () => {
   return r.status === 0 ? r.stdout.trim() : "";
 };
 
-// ---------------------------------------------------------------- 抽取
+// ---------------------------------------------------------------- Extraction
 
-/** 结构声明：函数/类/接口/类型/struct/fn/def…（按语言通用词表，宁多勿漏） */
+/** Structural declarations: function/class/interface/type/struct/fn/def… (language-neutral keyword list; better too many than missing) */
 const DEF_RE = /(^|[^\w$.])((?:(?:export|default|declare|abstract|async|public|private|protected|internal|static|final|readonly|override|open|unsafe|pub|sealed|data|inline|extern|local)\s+)*)(function\*?|class|interface|namespace|module|enum|struct|trait|impl|protocol|record|actor|object|type|def|defp|defn|defmodule|fn|func)\s+([A-Za-z_$][\w$]{1,60})/g;
 const ARROW_RE = /(^|[^\w$])(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]{1,60})\s*(?::[^=\n]{0,100})?=\s*(?:async\s*)?(?:function\b|\([^)\n]{0,160}\)\s*(?::[^=\n]{0,80})?=>|[A-Za-z_$][\w$]*\s*=>)/gm;
 const MD_HEAD_RE = /^(#{1,6})\s+(.{2,140})$/gm;
 
 /**
- * 语言专属成员声明：DEF_RE 的「关键字+名字」形态覆盖不到 Java/C#/Scala 的「修饰符+返回类型+方法」、
- * Kotlin 的 fun、Go 的方法接收者、C/C++ 的定义式函数。缺了它们，这些项目只能定位到 class 行，到不了方法。
+ * Language-specific member declarations: DEF_RE's "keyword + name" form cannot cover Java/C#/Scala's "modifier + return type + method",
+ * Kotlin's fun, Go's method receivers, or C/C++'s definition-style functions. Without them those projects can only land on the class line, never the method.
  */
 const CTRL_NAMES = /^(if|for|while|switch|catch|return|new|typeof|sizeof|else|do|try|with|await|yield|print|range|len|str|int|super|self|using|lock|foreach|throw|when|assert|case|match)$/;
 const MODS = "(?:public|private|protected|internal|static|final|abstract|synchronized|native|default|sealed|virtual|override|async|extern|unsafe|partial|readonly|const|open|suspend|inline|operator|infix|tailrec|external|vararg|lateinit|get|set)";
@@ -287,8 +287,8 @@ const JAVA_METHOD_RE = new RegExp(
 const KT_FUN_RE = new RegExp("^[ \\t]*(?:" + MODS + "\\s+)*fun\\s+(?:<[^>\\n]{0,40}>\\s*)?(?:[\\w.<>]+\\.)?([A-Za-z_]\\w*)\\s*\\(", "gm");
 const GO_METHOD_RE = /^[ \t]*func[ \t]+\([^)\n]*?([A-Za-z_]\w*)[ \t]*\)[ \t]*([A-Za-z_]\w*)/gm;
 const C_FUNC_RE = /^[ \t]{0,4}(?!#)(?:(?:static|inline|extern|const|unsigned|signed|struct|enum|union|volatile|register|virtual|explicit|constexpr|friend|typename|class)\s+)*(?:[A-Za-z_][\w:<>,\[\]\s*&]*?\s+)?\*?\s*([A-Za-z_]\w*)\s*\((?:[^;{}()]|\([^;{}()]*\)){0,300}\)\s*(?:const\s*)?\{/gm;
-// TS/JS 类方法（`async forkFromRoot(...)` 这种以前完全抽不到，只能落到 class 行）：
-// 要求「缩进 + 名字(参数) 可选返回类型 + 行尾 {」，控制关键字另由 CTRL_NAMES 挡掉
+// TS/JS class methods (things like `async forkFromRoot(...)` used to be missed entirely and landed on the class line):
+// requires "indent + name(args), optional return type + trailing {"; control keywords are filtered out by CTRL_NAMES
 const JS_METHOD_RE = /^[ \t]{2,}(?:(?:public|private|protected|static|async|readonly|override|abstract|declare|get|set)\s+)*([A-Za-z_$][\w$]{1,60})\s*(?:<[^>\n]{0,40}>)?\((?:[^()\n]|\([^()\n]*\)){0,200}\)\s*(?::\s*[^{;=\n]{1,120})?\{\s*$/gm;
 const LANGSYM_RES = {
   java: [[JAVA_METHOD_RE, 2]], cs: [[JAVA_METHOD_RE, 2]], scala: [[JAVA_METHOD_RE, 2], [KT_FUN_RE, 1]],
@@ -296,7 +296,7 @@ const LANGSYM_RES = {
   ts: [[JS_METHOD_RE, 1]], js: [[JS_METHOD_RE, 1]], vue: [[JS_METHOD_RE, 1]], svelte: [[JS_METHOD_RE, 1]], astro: [[JS_METHOD_RE, 1]],
 };
 
-/** 语言专属成员 → [{name, line}]（行号按 1 起） */
+/** Language-specific members → [{name, line}] (1-based line numbers) */
 function langSymbols(text, lang) {
   const res = LANGSYM_RES[lang];
   if (!res) return [];
@@ -330,7 +330,7 @@ const CALL_RE = /\b([A-Za-z_$][\w$]{2,60})\s*\(/g;
 const STR_RE = /["'`]([^"'`\n]{2,300})["'`]/g;
 const COMMENT_RE = /(?:\/\/+|#+|<!--|\*|--)\s*([^\n]{2,240})/g;
 
-/** 一段代码 → chunk 边界 [{s,e,name,kind}] */
+/** Source text → chunk boundaries [{s,e,name,kind}] */
 function segments(text, lang) {
   const lines = text.split("\n");
   const starts = [];
@@ -355,8 +355,8 @@ function segments(text, lang) {
     for (const s of langSymbols(text, lang)) starts.push({ line: s.line, name: s.name, kind: "fn" });
   }
   const uniq = new Map();
-  // 同行多个候选时留更像真声明的那个："static int order_total(...)" 既被 DEF_RE 当成 `struct order`，
-  // 也被 C 专属正则抽成 order_total —— 后者才是调用者真正要跳的符号。
+  // When one line yields several candidates keep the one that looks like a real declaration: "static int order_total(...)"
+  // is seen by DEF_RE as `struct order` and by the C-specific regex as order_total — the latter is the symbol callers want.
   const rankOf = (k) => (k === "fn" ? 3 : k === "type" ? 2 : k === "decl" ? 1 : 0);
   for (const s of starts) {
     const cur = uniq.get(s.line);
@@ -364,14 +364,14 @@ function segments(text, lang) {
     else if (cur.kind !== "section" && rankOf(s.kind) > rankOf(cur.kind)) uniq.set(s.line, s);
   }
   const ordered = [...uniq.values()].sort((a, b) => a.line - b.line);
-  // 首个符号之前的内容（表驱动的字典、常量大表）不能丢：补一个头部块
+  // Content before the first symbol (table-driven dictionaries, big constant tables) must not be lost: add a header chunk
   if (ordered.length && ordered[0].line > 1) ordered.unshift({ line: 1, name: "", kind: "file" });
   const out = [];
   for (let i = 0; i < ordered.length; i += 1) {
     const start = ordered[i].line;
     const regionEnd = Math.min(i + 1 < ordered.length ? ordered[i + 1].line - 1 : lines.length, lines.length);
     if (regionEnd < start) continue;
-    // 长块切片保证「整份文件都被覆盖」——大文件（字典、宽组件）否则有大半内容进不了索引
+    // Slicing long chunks keeps the whole file covered — otherwise big files (dictionaries, wide components) leave most of their content unindexed
     let cur = start;
     for (;;) {
       const e = Math.min(regionEnd, cur + MAX_CHUNK_LINES - 1);
@@ -392,7 +392,7 @@ function pushTokens(bag, tok, w) {
   if (cur === undefined || cur < w) bag.set(tok, w);
 }
 
-/** 一个文件 → 索引条目（不落盘，交给 build/sync 写） */
+/** One file → index entry (not written to disk; build/sync does that) */
 function analyze(rel, text, meta, locales = {}) {
   const lang = meta.lang;
   const lines = text.split("\n");
@@ -422,7 +422,7 @@ function analyze(rel, text, meta, locales = {}) {
     for (const m of text.matchAll(CALL_RE)) calls.add(m[1]);
   }
 
-  // 每个 chunk 的 token 袋：符号名 3 > 路径 1.8 > 标识符 1 > 字符串/注释(含中文) 1.2
+  // Token bag per chunk: symbol name 3 > path 1.8 > identifier 1 > string/comment (incl. Chinese) 1.2
   const pathWords = new Set([...words(rel)]);
   const bags = chunks.map((c) => {
     const bag = new Map();
@@ -467,8 +467,8 @@ function addText(bag, s, base = 1.2) {
 }
 
 /**
- * 词袋裁剪：中文词数量天然爆炸（每个文案都吐出十几个 bigram/trigram），
- * 一刀切按权重截断会把英文标识符挤出去——所以两类分开配额，标识符优先。
+ * Token bag trimming: Chinese tokens explode naturally (every label emits a dozen bigrams/trigrams),
+ * and a flat weight cutoff would squeeze English identifiers out — so the two get separate quotas, identifiers first.
  */
 function trimBag(bag) {
   if (bag.size <= MAX_TOKENS_PER_CHUNK) return bag;
@@ -487,7 +487,7 @@ function dedupSym(syms) {
   return [...seen.entries()].map(([n, l]) => [n, l]);
 }
 
-// ---------------------------------------------------------------- 索引读写
+// ---------------------------------------------------------------- Index I/O
 
 let cache = { files: null, post: null, graph: null };
 function loadFiles() { if (!cache.files) cache.files = safeParse(readIf(path.join(idxDir, F_FILES))); return cache.files; }
@@ -504,7 +504,7 @@ const gcid = (fi, ci) => (fi << 12) | ci;
 const fileOfG = (g) => g >> 12;
 const chunkOfG = (g) => g & 0xfff;
 
-/** 追加一个文件的所有 posting；返回写入的 chunk 数 */
+/** Append all postings for one file; returns the number of chunks written */
 function addPostings(post, fi, entry, maxDf) {
   entry.chunks.forEach((c, ci) => {
     const bag = entry.toks[ci];
@@ -536,7 +536,7 @@ function buildGraph(files) {
   const live = [];
   files.forEach((e, i) => { if (e) live.push([i, e]); });
 
-  // 模块名 → 文件序号，用于 import 解析
+  // Module name → file index, used for import resolution
   const modules = new Map();
   for (const [i, e] of live) {
     const k = e.p.replace(/\.[^.\/]+$/, "");
@@ -570,7 +570,7 @@ function buildGraph(files) {
   const importers = {};
   const routes = [];
   const tests = [];
-  const symbolFiles = new Map(); // 小写符号名 → [fileIdx]
+  const symbolFiles = new Map(); // lowercase symbol name → [fileIdx]
   for (const [i, e] of live) for (const [n] of e.syms) {
     const k = n.toLowerCase();
     if (!symbolFiles.has(k)) symbolFiles.set(k, []);
@@ -581,7 +581,7 @@ function buildGraph(files) {
   for (const [i, e] of live) {
     const deps = new Set();
     for (const spec of e.deps) { const t = resolve(e.p, spec); if (t >= 0 && t !== i) deps.add(t); }
-    // 调用关系：本文件调用了别的文件里定义的符号 → 也算依赖（比 import 更能反映真实耦合）
+    // Calls: this file calls a symbol defined in another file → counts as a dependency too (closer to the real coupling than imports)
     const called = new Set();
     for (const name of e.calls) {
       const defs = symbolFiles.get(name.toLowerCase());
@@ -597,7 +597,7 @@ function buildGraph(files) {
   return { routes, importers, tests, symbolFiles };
 }
 
-/** 文案表：key → 中文。把「中文提问 → key → 用到 key 的组件」这条链路打通（任意 i18n 项目通用）。 */
+/** Copy table: key → Chinese text. Connects the chain "Chinese question → key → component using that key" (works for any i18n project). */
 const LOCALE_PATH = /(i18n|locale|locales|lang|messages|translations?|dict|strings|labels)/i;
 function collectLocales(rels) {
   const out = Object.create(null);
@@ -624,8 +624,8 @@ function liveCount(files) { let n = 0; files.forEach((e) => { if (e) n += 1; });
 function chunkCount(files) { let n = 0; files.forEach((e) => { if (e) n += e.chunks.length; }); return n; }
 
 /**
- * 增量刷新：只重解析 mtime/size 变化的文件，页内原地替换（文件序号稳定，posting 不用重映射）。
- * 返回 { changed, added, removed, total, full }。
+ * Incremental refresh: only re-parse files whose mtime/size changed and replace them in place (file indices stay stable, postings need no remapping).
+ * Returns { changed, added, removed, total, full }.
  */
 function sync({ full = false, quiet = false } = {}) {
   const t0 = Date.now();
@@ -653,7 +653,7 @@ function sync({ full = false, quiet = false } = {}) {
 
   const touch = changed.length + added.length + removed.length;
   if (!touch) {
-    if (!quiet) console.log(`索引已是最新：${liveCount(files.files)} 文件 / ${chunkCount(files.files)} 块（${((Date.now() - t0) / 1000).toFixed(2)}s）`);
+    if (!quiet) console.log(`Index is up to date: ${liveCount(files.files)} files / ${chunkCount(files.files)} chunks (${((Date.now() - t0) / 1000).toFixed(2)}s)`);
     return { changed: 0, added: 0, removed: 0, total: liveCount(files.files), full };
   }
 
@@ -679,12 +679,12 @@ function sync({ full = false, quiet = false } = {}) {
   ensureScaffold();
 
   if (!quiet) {
-    console.log(`索引刷新：+${added.length} 改 ${changed.length} -${removed.length} → ${liveCount(files.files)} 文件 / ${files.total} 块（${((Date.now() - t0) / 1000).toFixed(2)}s）`);
+    console.log(`Index refreshed: +${added.length} added, ${changed.length} changed, -${removed.length} removed → ${liveCount(files.files)} files / ${files.total} chunks (${((Date.now() - t0) / 1000).toFixed(2)}s)`);
   }
   return { changed: changed.length, added: added.length, removed: removed.length, total: liveCount(files.files), full, ms: Date.now() - t0 };
 }
 
-/** 读索引前确保新鲜：改动少就增量，改动多就整仓重建。 */
+/** Ensure freshness before reading the index: incremental when few files changed, full rebuild when many did. */
 function ensureFresh() {
   const files = loadFiles();
   if (!files) return null;
@@ -703,7 +703,7 @@ function ensureFresh() {
   return loadFiles();
 }
 
-// ---------------------------------------------------------------- 语义层（map / aliases）
+// ---------------------------------------------------------------- Semantic layer (map / aliases)
 
 function ensureScaffold() {
   fs.mkdirSync(idxDir, { recursive: true });
@@ -713,10 +713,10 @@ function ensureScaffold() {
   const mp = path.join(idxDir, F_MAP);
   if (!fs.existsSync(mp)) {
     fs.writeFileSync(mp, [
-      "# 语义地图 · 需求 → 文件",
+      "# Semantic map · request → file",
       "",
-      "> 每次 `find` 找到并确认过的答案，用 `map-add` 记一行；同一主题 find 两次不中就补一行。",
-      "> 这一列会进 git，是这个索引里唯一「越用越准」的部分。",
+      "> Whenever a `find` turns up an answer you have confirmed, record one row with `map-add`; if two finds on the same topic both miss, add a row.",
+      "> This table goes into git; it is the only part of this index that gets sharper with use.",
       "",
       "| 需求（人话） | 主要文件 | 说明 |",
       "|---|---|---|",
@@ -724,7 +724,7 @@ function ensureScaffold() {
     ].join("\n"));
   }
   const ap = path.join(idxDir, F_ALIAS);
-  if (!fs.existsSync(ap)) writeJson(ap, { _说明: "项目黑话 → 英文标识符（与内置词表合并）；find 命中率不够时补这里", aliases: {} });
+  if (!fs.existsSync(ap)) writeJson(ap, { _说明: "Project slang → English identifiers (merged with the built-in table); add here when find's hit rate falls short", aliases: {} });
 }
 
 function loadAliases() {
@@ -745,7 +745,7 @@ function loadMapRows() {
     if (cells.length < 4) continue;
     const need = cells[1];
     if (!need || need === "需求（人话）" || /^[-: ]+$/.test(need)) continue;
-    // 单元格允许 "路径:行"（多行用逗号/分号分隔）——地图能钉到具体行，命中时直接给这一行
+    // Cells accept "path:line" (multiple rows separated by commas/semicolons) — the map can pin an exact line and hand it back on a hit
     const pins = {};
     const files = cells[2].split(/[、,，;；\s]+/).map((raw) => {
       const s = raw.replace(/[`"']/g, "");
@@ -788,8 +788,8 @@ function queryTerms(q) {
     add(run.slice(0, 24), 1);
     for (let i = 0; i + 2 <= run.length; i += 1) add(run.slice(i, i + 2), 0.5);
     for (let i = 0; i + 3 <= run.length; i += 1) add(run.slice(i, i + 3), 0.7);
-    // 贪心取最长且不重叠的命中词（"多语言文案" → 多语言 + 文案，两个都展开；
-    // 但 "数据目录" 不会把「数据」「据目」「目录」全展开，避免词表互相淹没）
+    // Greedily take the longest non-overlapping matches (an i18n phrase expands to its two dictionary terms;
+    // but a phrase like "data directory" does not expand every 2-char slice, so dictionary terms don't drown each other)
     const taken = new Array(run.length).fill(false);
     const marks = [];
     for (const k of Object.keys(alias)) if (k.length >= 2 && run.includes(k)) marks.push(k);
@@ -806,8 +806,8 @@ function queryTerms(q) {
       }
     }
   }
-  // 双语桥：中文提问 → 词条（zh 文案）→ key / 英文文案 → 英文标识符。
-  // 任何有平行语言包的项目（i18n/locale/messages/dict）都自动获得一层"中译英"，不需要维护词表。
+  // Bilingual bridge: Chinese question → entry (zh copy) → key / English copy → English identifiers.
+  // Any project with parallel language files (i18n/locale/messages/dict) gets a free zh→en layer, with no dictionary to maintain.
   const loc = loadGraph().locale;
   const runs = (cleaned.match(CJK_RUN) ?? []).filter((r) => r.length >= 2);
   if (loc && runs.length) {
@@ -822,17 +822,17 @@ function queryTerms(q) {
       if (sc) hits.push([key, en, sc / Math.sqrt(zh.length + 2)]);
     }
     hits.sort((a, b) => b[2] - a[2]);
-    // 只在「纯中文提问」时启用：一旦用户已经给了英文标识符，直接用标识符更准，桥接只会加噪
+    // Only enabled for purely Chinese questions: once the user already supplied an English identifier, using it directly is more precise and the bridge only adds noise
     const hasAscii = /[A-Za-z]{3,}/.test(cleaned);
     for (const [key, en, sc] of hasAscii ? [] : hits.slice(0, 3)) {
       const zh = loc[key][0];
       const overlap = sc * Math.sqrt(zh.length + 2);
-      if (overlap < 2 || sc < 0.3 * Math.sqrt(zh.length + 2)) continue; // 至少两字重合、且占该文案三成
+      if (overlap < 2 || sc < 0.3 * Math.sqrt(zh.length + 2)) continue; // at least two characters overlap, and at least 30% of that copy
       for (const w of words(en)) add(w, 0.55);
       for (const w of words(key.replace(/[._\-]/g, " "))) add(w, 0.45);
     }
   }
-  // 英文词形：单复数/派生（connection → connections，validate → validation）靠前缀扩展，权重要打折
+  // English morphology: plurals/derivations (connection → connections, validate → validation) come from prefix expansion, with a weight discount
   const keys = Object.keys(loadPost()).sort();
   const lowerBound = (arr, x) => {
     let lo = 0; let hi = arr.length;
@@ -843,7 +843,7 @@ function queryTerms(q) {
   for (const [t, mult] of terms) {
     if (!/^[a-z][a-z0-9]{2,}$/.test(t)) continue;
     const raw = loadPost()[t];
-    if (raw && raw.split(",").length > 220) continue; // 高频词的前缀扩展只会放大噪声，还要白解析几万条
+    if (raw && raw.split(",").length > 220) continue; // prefix expansion of a high-frequency term only amplifies noise and would parse tens of thousands of postings for nothing
     let n = 0;
     for (let i = lowerBound(keys, t); i < keys.length && n < 24; i += 1) {
       const k = keys[i];
@@ -865,7 +865,7 @@ function pathWordsOf(rel) { return new Set(words(rel)); }
 
 function find(query, { log = true } = {}) {
   const files = ensureFresh();
-  if (!files) { console.error(`没有索引：${idxDir}`); console.error(`先跑一次：node ${process.argv[1]} init --root "${root}"`); process.exit(3); }
+  if (!files) { console.error(`No index at: ${idxDir}`); console.error(`Run this once first: node ${process.argv[1]} init --root "${root}"`); process.exit(3); }
   const t0 = Date.now();
   const post = loadPost();
   const N = Math.max(1, files.total || chunkCount(files.files));
@@ -873,9 +873,9 @@ function find(query, { log = true } = {}) {
   const terms = new Map(termList);
   const scope = flag("--in", "");
 
-  // AI 把问法转成「适配索引的关键词」（--kw "英文标识符,中文词"）：这类词是**有意挑的**，
-  // 权重要高过人话里的散词，并单独记账用于「覆盖率」——候选必须**同时**覆盖多个关键词，
-  // 否则一个高频词（agent / fork / 页面）就能把无关文件顶上来（这正是此前 teach 串台的根因）。
+  // The AI turns the question into "index-friendly keywords" (--kw "englishIdentifier,plainTerm"): these are picked
+  // deliberately, so they weigh more than the loose words of a plain query, and are tracked separately for "coverage" —
+  // a candidate must cover several keywords at once, or one high-frequency term (agent / fork / page) drags unrelated files to the top (this was the root cause of teach entries cross-firing).
   const kwRaw = flag("--kw", "");
   const kwGroups = kwRaw
     ? kwRaw.split(/[,，、;；]+/).map((s) => s.trim()).filter(Boolean).map((raw) => ({ raw, terms: new Set(queryTerms(raw).terms.keys()) }))
@@ -907,7 +907,7 @@ function find(query, { log = true } = {}) {
     }
   }
 
-  // 按文件聚合：best + 0.35*second + 0.18*third
+  // Aggregate per file: best + 0.35*second + 0.18*third
   const perFile = new Map();
   for (const [g, s] of chunkScore) {
     const fi = fileOfG(g);
@@ -918,8 +918,8 @@ function find(query, { log = true } = {}) {
 
   const mapRows = loadMapRows();
   const qn = norm(query);
-  // 地图行的「覆盖门槛」：要求命中这行的 60% 以上（两词短句全中）才算这一行。
-  // 早先「共享任意一个词就置顶」让 agent / fork 这类词横扫——实测教 5 条后 5 个问法里 3 个串台。
+  // Coverage threshold for a map row: at least 60% of its keys must match (all of them for a 1–2 key row).
+  // The old "any shared word jumps to the top" let terms like agent / fork sweep everything — in practice 3 of 5 queries cross-fired after teaching 5 lines.
   const mapCover = (row) => {
     const hit = row.keys.filter((k) => qn.includes(norm(k))).length;
     const need = row.keys.length <= 2 ? row.keys.length : Math.ceil(row.keys.length * 0.6);
@@ -929,7 +929,7 @@ function find(query, { log = true } = {}) {
   for (const r of loadGraph().routes ?? []) { if (!routeByFile.has(r.i)) routeByFile.set(r.i, []); routeByFile.get(r.i).push(r); }
 
   const docQuery = /(文档|规范|说明|指南|怎么用|用法|readme|design|spec|doc)/i.test(query);
-  // 提问里带着「哪一层」的线索时，先按层收敛：问接口就别把引擎内部实现排前面
+  // When the question hints at a layer, converge on that layer first: an API question should not rank engine internals up top
   const wantApi = /(接口|端点|路由|api|endpoint|rest|http)/i.test(query);
   const wantUi = /(页面|界面|按钮|弹窗|前端|组件|ui|样式|样式表)/i.test(query);
   const wantTest = /(测试|用例|单测|spec|test)/i.test(query);
@@ -943,16 +943,16 @@ function find(query, { log = true } = {}) {
     arr.sort((a, b) => b[1] - a[1]);
     const top3 = arr.slice(0, 3).map((x) => x[1]);
     let s = top3[0] + (top3[1] ?? 0) * 0.35 + (top3[2] ?? 0) * 0.18;
-    // 词覆盖：一个块同时命中更多查询词，比单个高频词更可信（"job 回调" 同时出现在 waiter.ts）
+    // Term coverage: a chunk hitting more query terms at once is more trustworthy than one high-frequency term ("job" and "callback" both show up in waiter.ts)
     const covHits = new Set(arr.slice(0, 3).flatMap(([, , g]) => chunkHits.get(g) ?? [])).size;
     s *= 0.7 + 0.5 * Math.min(1, covHits / Math.min(terms.size, 6));
-    // 多块同命中：说明整个文件都在讲这件事（大页面/大模块的典型形态），给一点但不让它压过最精确的块
+    // Multiple chunks hitting: the whole file is about this (typical of big pages/modules) — give it a little, but not enough to beat the most precise chunk
     const rest = arr.slice(3, 12).reduce((a, x) => a + x[1], 0);
     s += Math.min(top3[0] * 0.5, rest * 0.12);
     const why = [];
     const pw = pathWordsOf(e.p);
     const hits = new Set(arr.slice(0, 3).flatMap(([, , g]) => chunkHits.get(g) ?? []));
-    // 关键词覆盖率：AI 给的关键词命中几个。命中 0 个直接出局，命中一半以上才可能排前面。
+    // Keyword coverage: how many AI-supplied keywords hit. Zero hits eliminates the file; more than half is needed to rank well.
     let cov = null;
     if (kwGroups.length) {
       const covered = kwGroups.filter((g) => [...g.terms].some((t) => hits.has(t))).length;
@@ -961,7 +961,7 @@ function find(query, { log = true } = {}) {
       s *= 0.3 + 0.7 * (covered / kwGroups.length);
       if (covered < kwGroups.length) why.push(`cov ${covered}/${kwGroups.length}`);
     }
-    // 路径命中按「概念覆盖」加成：路径里同时出现 model+connection，比正文里散落几个词更像答案
+    // Path hits get a "concept coverage" boost: model+connection together in the path looks more like the answer than scattered words in the body
     const inPath = (t) => {
       if (pw.has(t)) return true;
       for (const w of pw) if (w.length > 2 && (w === `${t}s` || t === `${w}s` || (w.startsWith(t) && w.length <= t.length + 2))) return true;
@@ -999,7 +999,7 @@ function find(query, { log = true } = {}) {
     results.push({ fi, p: e.p, e, score: Math.round(s * 10) / 10, why, chunks: arr.slice(0, 3), pin, mapHit, cov, got });
   }
 
-  // 地图先行：问法的词和代码完全对不上时（词面零命中），教过的文件也必须进候选，否则 teach 等于没生效。
+  // Map comes first: when the query's words do not match the code at all (zero lexical hits), a taught file must still be a candidate, or teach would have no effect.
   const byFi = new Map(results.map((r) => [r.fi, r]));
   for (const row of mapRows) {
     const cover = mapCover(row);
@@ -1018,15 +1018,15 @@ function find(query, { log = true } = {}) {
     }
   }
 
-  // 纯按分数排：地图加分已经随覆盖比例进了分数（满覆盖 +45），不再「教过的一律置顶」——
-  // 否则一条泛条目会把后来教的更贴切的答案压在下面（实测 teach 互相抢位）。
+  // Sort purely by score: the map bonus already scales with coverage (full coverage +45), no more
+  // "everything taught always on top" — otherwise a broad entry buries a sharper taught answer (teach entries fought each other in practice).
   results.sort((a, b) => b.score - a.score);
   const top = results.slice(0, limit);
   if (flags.has("--debug")) for (const r of results.slice(0, 15)) {
     console.log(`  ${String(r.score).padStart(7)}  ${r.p}  ${r.why.join(" ")}  terms=${[...new Set(r.chunks.flatMap(([, , g]) => chunkHits.get(g) ?? []))].join(",")}`);
   }
 
-  // 命中行：只在入选文件的最佳块里找，避免整仓 grep
+  // Hit lines: only search the best chunks of the selected files, avoiding a whole-repo grep
   const probe = [...new Set([...terms.keys()].filter((t) => t.length >= 2 && !STOP.has(t)))];
   for (const r of top) {
     r.lines = [];
@@ -1063,11 +1063,11 @@ function find(query, { log = true } = {}) {
   return { query, root, scope, ms: Date.now() - t0, totalFiles: liveCount(files.files), chunks: files.total, terms: [...terms.entries()].map(([t, m]) => `${t}×${m}`), matched: matched.sort((a, b) => b.df - a.df).slice(0, 8), top, candidates: results.length, mapRows: mapRows.length, builtAt: files.builtAt, synced: lastSync };
 }
 
-/** chunk 起点行对应的符号名（块是从定义处切开的） */
+/** Symbol name for the chunk's start line (chunks are cut at definitions) */
 function pickChunkSymbol(entry, chunkTriple) {
   if (!chunkTriple) return entry.syms?.[0]?.[0] ?? "";
   const startLine = chunkTriple[0] + 1;
-  // chunk 自己的名字最可靠（切块时就按真声明命名）；syms 里可能有同行参数列表产生的假符号（C 的 `struct order`）
+  // The chunk's own name is most reliable (it was named after a real declaration when cut); syms may contain phantom symbols from same-line parameter lists (C's `struct order`)
   const own = entry.chunks?.find((c) => c.s === startLine)?.name;
   if (own) return own;
   const hit = entry.syms.find(([, ln]) => ln === startLine);
@@ -1078,30 +1078,30 @@ function pickChunkSymbol(entry, chunkTriple) {
 
 function showFind(res) {
   if (!res.top.length) {
-    console.log(`无候选：「${res.query}」`);
-    console.log(`这是索引缺口，不是关键词不对。用 rg 之类确认位置后，一条命令把它教进来：`);
-    console.log(`  node ${path.basename(process.argv[1])} teach "${res.query.replace(/"/g, "'")}" "<文件路径>[:行]" "<一句话>"`);
-    console.log(`（teach 会写进 ${DIR}/${F_MAP} 并立刻复测，下次同一问法直接命中）`);
+    console.log(`No candidates: "${res.query}"`);
+    console.log(`This is an index gap, not bad keywords. Confirm the location with rg or similar, then teach it with one command:`);
+    console.log(`  node ${path.basename(process.argv[1])} teach "${res.query.replace(/"/g, "'")}" "<file path>[:line]" "<one-line note>"`);
+    console.log(`(teach writes to ${DIR}/${F_MAP} and re-ranks immediately; the same question hits next time)`);
     return;
   }
-  const head = `q: ${res.cleaned || res.query}   ${res.totalFiles} 文件 / ${res.chunks} 块 · ${res.ms}ms${res.synced ? ` · 已同步(${res.synced.changed || res.synced.added || res.synced.removed})` : ""}`;
+  const head = `q: ${res.cleaned || res.query}   ${res.totalFiles} files / ${res.chunks} chunks · ${res.ms}ms${res.synced ? ` · synced(${res.synced.changed || res.synced.added || res.synced.removed})` : ""}`;
   console.log(head);
   res.top.forEach((r, i) => {
     const flags = r.why.length ? `  ${r.why.join(" ")}` : "";
     console.log(`${i + 1}. ${r.p}:${r.at}${r.sym ? `  ${r.sym}` : ""}  [${r.score}]${flags}`);
     for (const l of r.lines) console.log(`   ${l.line}: ${l.text}`);
   });
-  if (res.candidates > res.top.length) console.log(`… 另有 ${res.candidates - res.top.length} 个弱候选（--limit N 展开）`);
+  if (res.candidates > res.top.length) console.log(`… ${res.candidates - res.top.length} more weak candidates (--limit N to expand)`);
   const first = res.top[0];
-  console.log(`next: 读上面命中行 → 需要全局关系时 explain ${first.sym || first.p} / impact ${first.p}`);
-  if (!first.why.some((w) => w.startsWith("map"))) console.log(`      确认答案后加一行：teach "${res.query.replace(/"/g, "'")}" ${first.p}${first.at > 1 ? ":" + first.at : ""} "<说明>"`);
+  console.log(`next: read the hit line above → for global relations use explain ${first.sym || first.p} / impact ${first.p}`);
+  if (!first.why.some((w) => w.startsWith("map"))) console.log(`      once confirmed add a line: teach "${res.query.replace(/"/g, "'")}" ${first.p}${first.at > 1 ? ":" + first.at : ""} "<note>"`);
 }
 
-// ---------------------------------------------------------------- AI 主导检索（brief / plan）
+// ---------------------------------------------------------------- AI-driven lookup (brief / plan)
 //
-// 分工：机器只负责「按给定线索检索并合并排名」，**线索由调用的 agent 翻**。
-// agent 先 `brief` 看一眼项目摘要（目录/词汇/地图/路由），据此写 2~5 路探针，
-// 一条 `plan` 并行执行、多路证据合并。人话→代码交给模型的理解力，检索交给倒排表。
+// Division of labor: the machine only "searches the given clues and merges the ranking"; **the calling Agent writes the clues**.
+// The Agent first runs `brief` to skim the project digest (dirs/vocabulary/map/routes), then writes 2~5 probes,
+// and one `plan` runs them in parallel and merges the evidence. Plain words → code is the model's job; retrieval is the inverted index's job.
 
 const PROBE_KIND = new Set(["pin", "sym", "ident", "regex", "path", "word", "route", "map"]);
 const PROBE_W = { pin: 6, sym: 3, map: 3.5, route: 2.2, ident: 2, regex: 1.8, path: 1.5, word: 1.2 };
@@ -1115,12 +1115,12 @@ const _textCache = new Map();
 function fileText(rel) {
   if (_textCache.has(rel)) return _textCache.get(rel);
   let t = "";
-  try { if (fs.statSync(path.join(root, rel)).size <= 400_000) t = readIf(path.join(root, rel)); } catch { /* 读不到当空 */ }
+  try { if (fs.statSync(path.join(root, rel)).size <= 400_000) t = readIf(path.join(root, rel)); } catch { /* unreadable counts as empty */ }
   _textCache.set(rel, t);
   return t;
 }
 
-/** 可重复的取值参数（--p / --probe），普通 flag() 只拿第一个 */
+/** Repeatable value flags (--p / --probe); plain flag() only takes the first */
 function flagAll() {
   const out = [];
   for (let i = 0; i < argv.length; i += 1) {
@@ -1149,12 +1149,12 @@ function symAt(entry, line) {
 
 // ---------------------------------------------------------------- brief
 
-/** 项目摘要：给 agent 做「怎么查」的判断用，不是给人看的目录树。带 --q 时先给地图里已有的答案。 */
+/** Project digest for the Agent to decide "how to search"; not a directory tree for humans. With --q it leads with answers already in the map. */
 function brief() {
   const files = ensureFresh();
   if (!files) {
-    console.error(`没有索引：${idxDir}`);
-    console.error(`先跑一次：node ${path.basename(process.argv[1])} init --root "${root}"`);
+    console.error(`No index at: ${idxDir}`);
+    console.error(`Run this once first: node ${path.basename(process.argv[1])} init --root "${root}"`);
     process.exit(3);
   }
   const t0 = Date.now();
@@ -1164,17 +1164,17 @@ function brief() {
   const live = [];
   files.files.forEach((e) => { if (e && (!scope || e.p.includes(scope))) live.push(e); });
   const out = [];
-  out.push(`# 索引摘要  ${scope ? `（限定 ${scope}）` : ""}`);
-  out.push(`根 ${root} · ${live.length} 文件 / ${chunkCount(files.files)} 块 · 建索引 ${files.builtAt ?? "?"} · head ${files.head || "(无 git)"}`);
+  out.push(`# Index digest  ${scope ? `(scoped to ${scope})` : ""}`);
+  out.push(`root ${root} · ${live.length} files / ${chunkCount(files.files)} chunks · built ${files.builtAt ?? "?"} · head ${files.head || "(no git)"}`);
   const langs = new Map();
   for (const e of live) langs.set(e.lang, (langs.get(e.lang) ?? 0) + 1);
-  out.push(`语言 ${[...langs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(" · ")}`);
+  out.push(`langs ${[...langs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join(" · ")}`);
 
-  // 目录簇 + 下一层（最省事的结构线索：知道大概在哪个目录就能用 path 探针）
+  // Directory clusters + next level (the cheapest structural clue: knowing the rough directory enables a path probe)
   const dirs = new Map();
   for (const e of live) {
     const parts = e.p.split("/");
-    const key = parts.length === 1 ? "(根)" : parts.slice(0, Math.min(depth, parts.length - 1)).join("/");
+    const key = parts.length === 1 ? "(root)" : parts.slice(0, Math.min(depth, parts.length - 1)).join("/");
     const d = dirs.get(key) ?? { n: 0, sub: new Set(), syms: [] };
     d.n += 1;
     if (parts.length > depth) d.sub.add(parts[depth]);
@@ -1183,13 +1183,13 @@ function brief() {
   }
   const topDirs = [...dirs.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 24);
   const wmax = Math.min(30, Math.max(...topDirs.map(([k]) => k.length), 4));
-  out.push("", `目录（深度 ${depth}，按文件数；→ 后是下一层名字，可直接当 path 探针）`);
+  out.push("", `directories (depth ${depth}, by file count; names after → are the next level and work directly as path probes)`);
   for (const [k, d] of topDirs) {
     const sub = [...d.sub].slice(0, 9).join(" ");
     out.push(`  ${k.padEnd(wmax)} ${String(d.n).padStart(5)}  ${sub ? `→ ${sub}` : ""}`);
   }
 
-  // 高频标识符：写探针时的「代码里真有的词」，比问句里的散词可靠
+  // High-frequency identifiers: words that really exist in the code, more reliable than loose words from the question
   const post = loadPost();
   const N = Math.max(1, files.total || chunkCount(files.files));
   const dfCap = Math.max(12, Math.round(N * 0.06));
@@ -1201,16 +1201,16 @@ function brief() {
     vocab.push([k, df]);
   }
   vocab.sort((a, b) => b[1] - a[1]);
-  out.push("", `高频标识符（df 2~${dfCap}）：直接拿来当 sym / ident 探针`);
+  out.push("", `top identifiers (df 2~${dfCap}): use directly as sym / ident probes`);
   out.push("  " + vocab.slice(0, 56).map(([k, n]) => `${k}(${n})`).join(" "));
 
   const graph = loadGraph();
   if (graph.routes?.length) {
-    out.push("", `路由 ${graph.routes.length} 条（问接口用 route 探针，或 routes 看全表）`);
+    out.push("", `routes: ${graph.routes.length} (use a route probe for API questions, or routes for the full table)`);
     out.push("  " + graph.routes.slice(0, 8).map((r) => `${String(r.m || "").toUpperCase()} ${r.path}`).join(" · "));
   }
   const mine = Object.entries(safeParse(readIf(path.join(idxDir, F_ALIAS)))?.aliases ?? {});
-  if (mine.length) out.push("", `黑话表 ${mine.length} 条：` + mine.slice(0, 12).map(([k, v]) => `${k}→${[].concat(v).join(",")}`).join(" · "));
+  if (mine.length) out.push("", `slang table, ${mine.length} entries: ` + mine.slice(0, 12).map(([k, v]) => `${k}→${[].concat(v).join(",")}`).join(" · "));
 
   const rows = loadMapRows();
   if (q && rows.length) {
@@ -1220,9 +1220,9 @@ function brief() {
       return { row, cover: keys.length ? keys.length / row.keys.length : 0 };
     }).filter((x) => x.cover > 0).sort((a, b) => b.cover - a.cover);
     if (hits.length) {
-      out.push("", "地图命中：这个问题以前答过——直接读下面这几行，别再从头找");
+      out.push("", "map hit: this question was answered before — read the lines below, don't search from scratch");
       for (const { row, cover } of hits.slice(0, 4)) {
-        out.push(`  ${row.files.join(" ")}${row.note ? `  （${row.note}）` : ""}  [地图「${row.need}」覆盖 ${Math.round(cover * 100)}%]`);
+        out.push(`  ${row.files.join(" ")}${row.note ? `  (${row.note})` : ""}  [map "${row.need}" covers ${Math.round(cover * 100)}%]`);
         for (const f of (row.pins ? Object.keys(row.pins) : []).slice(0, 2)) {
           const at = Number(row.pins[f]) || 1;
           const text = (readIf(path.join(root, f)).split("\n")[at - 1] ?? "").trim();
@@ -1232,15 +1232,15 @@ function brief() {
     }
   }
   if (rows.length) {
-    out.push("", `地图 ${rows.length} 条（确认过的答案；问句像这些就直接 pin，不用再找）`);
+    out.push("", `map rows: ${rows.length} (confirmed answers; if the question looks like one of these, pin it directly — no need to search)`);
     const shown = q ? rows.filter((r) => r.keys.some((k) => norm(q).includes(norm(k)))) : rows;
     for (const row of (shown.length ? shown : rows).slice(0, 12)) out.push(`  ${row.files.join(" ")}  ← ${row.need}`);
   }
 
-  out.push("", "下一步：把问题翻成 2~5 路探针，一条命令并行查（别逐条试）");
-  out.push(`  plan --root . --q "<原问题>" --p pin:"<文件>:<行>" --p sym:"<标识符>" --p path:"<目录>" --p word:"<中文说法>" --p ident:"<字面量>" --p regex:"<正则>"`);
-  out.push("  选探针：知道大概文件→pin · 猜得到函数名→sym · 命名有规律→regex · 只知道模块→path · 纯人话/中文→word（i18n 反查自动生效）");
-  out.push("  结果不对就改探针重跑（一次约 0.2s，比全仓 grep 快）；确认后 teach 一行，下次 brief --q 直接给答案");
+  out.push("", "Next: turn the question into 2~5 probes and run them in one command in parallel (don't try them one by one)");
+  out.push(`  plan --root . --q "<original question>" --p pin:"<file>:<line>" --p sym:"<identifier>" --p path:"<directory>" --p word:"<plain words>" --p ident:"<literal>" --p regex:"<regex>"`);
+  out.push("  Picking probes: know the rough file→pin · can guess the function name→sym · regular naming→regex · only the module→path · plain words/Chinese→word (i18n reverse lookup applies automatically)");
+  out.push("  If results look wrong, adjust the probes and rerun (~0.2s each, faster than a whole-repo grep); once confirmed, teach one line and the next brief --q answers directly");
   out.push(`（${Date.now() - t0}ms）`);
   console.log(out.join("\n"));
 }
@@ -1268,13 +1268,13 @@ function normProbe(raw) {
   return { kind, v, w, line };
 }
 
-/** 字面量扫描（ident / regex）：索引抽不到符号时的兜底，也是「知道确切代码片段」时最准的一路 */
+/** Literal scan (ident / regex): the fallback when the index has no symbol, and the most precise probe when you know the exact code fragment */
 function scanLiteral(pr, add) {
   let re;
   try {
     if (pr.kind === "regex") re = new RegExp(pr.v, "i");
     else {
-      // 标识符按词边界匹配（`JobWaiter` 不该命中 `JobWaiterOptions`）；带标点的字面量按原样匹配
+      // Identifiers match on word boundaries (`JobWaiter` must not hit `JobWaiterOptions`); literals with punctuation match verbatim
       const wordish = /^[\w$]+$/.test(pr.v);
       re = new RegExp(wordish ? `\\b${escRe(pr.v)}\\b` : escRe(pr.v));
     }
@@ -1300,8 +1300,8 @@ function scanLiteral(pr, add) {
 function runPlan(plan) {
   const files = ensureFresh();
   if (!files) {
-    console.error(`没有索引：${idxDir}`);
-    console.error(`先跑一次：node ${path.basename(process.argv[1])} init --root "${root}"`);
+    console.error(`No index at: ${idxDir}`);
+    console.error(`Run this once first: node ${path.basename(process.argv[1])} init --root "${root}"`);
     process.exit(3);
   }
   const t0 = Date.now();
@@ -1310,8 +1310,8 @@ function runPlan(plan) {
   const ctx = Math.max(0, Number(flag("--ctx", String(plan.ctx ?? 0))) || 0);
   const probes = (plan.probes ?? []).map(normProbe).filter((p) => p.v);
   if (!probes.length) {
-    console.error('用法: plan --p sym:"<标识符>" --p path:"<目录>" --p word:"<中文说法>" [--q "<原问题>"] [--ctx N]');
-    console.error('      plan --file plan.json（{"q":"…","probes":[{"kind":"sym","v":"…"}]}）；先 brief 看项目摘要');
+    console.error('Usage: plan --p sym:"<identifier>" --p path:"<directory>" --p word:"<plain words>" [--q "<original question>"] [--ctx N]');
+    console.error('      plan --file plan.json ({"q":"…","probes":[{"kind":"sym","v":"…"}]}); run brief first to see the project digest');
     process.exit(64);
   }
   if (useMap && q) probes.push({ kind: "map", v: q, w: PROBE_W.map });
@@ -1399,7 +1399,7 @@ function runPlan(plan) {
       }
     }
 
-    // 探针内部归一化（保排名、消量纲），再按探针权重累加；每文件每探针只留最强的一条命中
+    // Normalize within each probe (keeps ordering, removes scale), then accumulate by probe weight; one best hit per file per probe
     const mx = raw.reduce((a, h) => Math.max(a, h.s), 0) || 1;
     for (const h of raw) {
       const rec = acc.get(h.p) ?? { p: h.p, score: 0, probes: new Set(), hits: [] };
@@ -1416,7 +1416,7 @@ function runPlan(plan) {
 
   const all = [...acc.values()].filter((r) => !scope || r.p.includes(scope));
   for (const r of all) {
-    // 探针覆盖率：多路证据都指到同一个文件，比单路高分更可信
+    // Probe coverage: several probes pointing at the same file is more trustworthy than one high-scoring probe
     r.score *= 0.55 + 0.45 * (r.probes.size / probes.length);
     if (TEST_FILE.test(r.p) && !TEST_Q.test(q)) r.score *= 0.45;
     if (/\.md$/.test(r.p) && !DOC_Q.test(q)) r.score *= 0.55;
@@ -1454,17 +1454,17 @@ function runPlan(plan) {
 }
 
 function showPlan(res) {
-  console.log(`q: ${res.q || "(只给探针)"}   ${res.probes.length} 探针 · ${res.totalFiles} 文件 · ${res.ms}ms`);
-  const leg = res.report.map((r) => `${r.kind}「${r.v.length > 26 ? r.v.slice(0, 26) + "…" : r.v}」→${r.files}文件`).join(" · ");
-  if (leg) console.log(`探针: ${leg}`);
+  console.log(`q: ${res.q || "(probes only)"}   ${res.probes.length} probes · ${res.totalFiles} files · ${res.ms}ms`);
+  const leg = res.report.map((r) => `${r.kind}「${r.v.length > 26 ? r.v.slice(0, 26) + "…" : r.v}」→${r.files} file(s)`).join(" · ");
+  if (leg) console.log(`probes: ${leg}`);
   if (!res.top.length) {
-    console.log("0 命中：探针和代码没有共同的词，换一路再说（按性价比）：");
-    console.log("  pin   \"<文件>:<行>\"      你已经知道大概在哪——直接钉，最省事");
-    console.log("  ident \"TeamView\"         确切标识符/字面量（英文、大小写按代码写）");
-    console.log("  regex \"fork\\w*From\"      记得命名规律但记不准全名");
-    console.log("  path  \"engine/agent\"     只知道模块/目录");
-    console.log("  word  \"派生 快照 提交\"    纯人话、中文（含 i18n 文案反查）");
-    console.log(`  也可以 brief --in <目录> 缩小范围，或 find "<原问题>" 走词汇检索兜底`);
+    console.log("0 hits: the probes share no words with the code. Try another kind (best value first):");
+    console.log("  pin   \"<file>:<line>\"      you already know roughly where — pin it, cheapest");
+    console.log("  ident \"TeamView\"         exact identifier/literal (English, match the code's casing)");
+    console.log("  regex \"fork\\w*From\"      you recall the naming pattern but not the full name");
+    console.log("  path  \"engine/agent\"     you only know the module/directory");
+    console.log("  word  \"derive snapshot commit\"  plain words, Chinese (includes i18n copy reverse lookup)");
+    console.log(`  You can also narrow with brief --in <dir>, or fall back to lexical retrieval with find "<original question>"`);
     return;
   }
   res.top.forEach((r, i) => {
@@ -1475,10 +1475,10 @@ function showPlan(res) {
       for (const l of r.lines) console.log(`   ${l.line}: ${l.text}`);
     }
   });
-  if (res.candidates > res.top.length) console.log(`… 另有 ${res.candidates - res.top.length} 个弱候选（--limit N 展开）`);
+  if (res.candidates > res.top.length) console.log(`… ${res.candidates - res.top.length} more weak candidates (--limit N to expand)`);
   const best = res.top[0];
-  console.log(`next: 读上面命中行确认 → 对上就 teach "${(res.q || "").replace(/"/g, "'")}" ${best.p}:${best.at} "说明"（下次 1 步命中）`);
-  if (!best.hits.some((h) => h.kind === "pin" || h.kind === "sym")) console.log(`      还想更准：加一路 sym/ident 探针（用上面的符号名重跑），或 brief --in ${path.posix.dirname(best.p)}`);
+  console.log(`next: read the hit line above to confirm → if it matches, teach "${(res.q || "").replace(/"/g, "'")}" ${best.p}:${best.at} "note" (1-step hit next time)`);
+  if (!best.hits.some((h) => h.kind === "pin" || h.kind === "sym")) console.log(`      want it sharper: add a sym/ident probe (rerun with the symbol name above), or brief --in ${path.posix.dirname(best.p)}`);
 }
 
 function loadPlan() {
@@ -1488,7 +1488,7 @@ function loadPlan() {
     let text = "";
     try { text = file === "-" ? fs.readFileSync(0, "utf8") : readIf(path.resolve(file)); } catch { text = ""; }
     const j = safeParse(text);
-    if (!j) { console.error(`plan 文件读不出 JSON：${file}`); process.exit(64); }
+    if (!j) { console.error(`Cannot read JSON from plan file: ${file}`); process.exit(64); }
     plan.q = String(j.q ?? plan.q ?? "").trim();
     if (j.in) plan.in = j.in;
     if (j.ctx) plan.ctx = j.ctx;
@@ -1502,11 +1502,11 @@ function loadPlan() {
 
 function needIndex() {
   const files = ensureFresh();
-  if (!files) { console.error(`没有索引：${idxDir}；先跑 init`); process.exit(3); }
+  if (!files) { console.error(`No index at: ${idxDir}; run init first`); process.exit(3); }
   return files;
 }
 
-/** 参数 → 文件序号集合（支持路径片段、a:line、符号名） */
+/** Argument → set of file indices (accepts path fragments, a:line, symbol names) */
 function resolveTargets(files, arg) {
   const graph = loadGraph();
   const out = new Set();
@@ -1522,7 +1522,7 @@ function resolveTargets(files, arg) {
     for (const [n] of e.syms) if (n.toLowerCase() === key) { out.add(i); break; }
   });
   if (out.size) return { kind: "symbol", idx: [...out] };
-  // 模糊：路径或符号里含这个词
+  // Fuzzy: the path or a symbol contains this word
   const fuzzy = new Set();
   files.files.forEach((e, i) => { if (e && (e.p.toLowerCase().includes(key) || e.syms.some(([n]) => n.toLowerCase().includes(key)))) fuzzy.add(i); });
   return { kind: fuzzy.size ? "fuzzy" : "none", idx: [...fuzzy].slice(0, 20), graph };
@@ -1534,8 +1534,8 @@ function explain(arg) {
   const t = resolveTargets(files, arg);
 
   if (t.kind === "none") {
-    console.log(`未找到：${arg}（退出码 0，未找到也是结论）`);
-    console.log(`换更短的片段，或 find "<一句需求>" 从语义侧进入`);
+    console.log(`Not found: ${arg} (exit code 0 — not finding it is a result too)`);
+    console.log(`Try a shorter fragment, or enter from the semantic side with find "<one-line request>"`);
     return;
   }
 
@@ -1543,44 +1543,44 @@ function explain(arg) {
     for (const i of t.idx.slice(0, 3)) {
       const e = files.files[i];
       if (!e) continue;
-      console.log(`${e.p}   ${e.lang} · ${e.loc} 行 · ${e.chunks.length} 块`);
+      console.log(`${e.p}   ${e.lang} · ${e.loc} lines · ${e.chunks.length} chunks`);
       const syms = e.syms.slice(0, 12).map(([n, l]) => `${n}@${l}`).join(" ");
-      if (syms) console.log(`  定义: ${syms}${e.syms.length > 12 ? ` …(+${e.syms.length - 12})` : ""}`);
+      if (syms) console.log(`  definitions: ${syms}${e.syms.length > 12 ? ` …(+${e.syms.length - 12})` : ""}`);
       const chunks = e.chunks.slice(0, 8).map((c) => `${c.name || "?"}[${c.s}:${c.e}]`).join(" ");
-      if (chunks) console.log(`  结构: ${chunks}${e.chunks.length > 8 ? " …" : ""}`);
+      if (chunks) console.log(`  structure: ${chunks}${e.chunks.length > 8 ? " …" : ""}`);
       const rts = (graph.routes ?? []).filter((r) => r.i === i);
-      if (rts.length) console.log(`  路由: ${rts.map((r) => `${r.m.toUpperCase()} ${r.path}`).join(" · ")}`);
+      if (rts.length) console.log(`  routes: ${rts.map((r) => `${r.m.toUpperCase()} ${r.path}`).join(" · ")}`);
       const deps = (e.refs ?? []).map((d) => files.files[d]?.p).filter(Boolean);
-      if (deps.length) console.log(`  依赖(${deps.length}): ${deps.slice(0, 8).join(" ")}${deps.length > 8 ? " …" : ""}`);
+      if (deps.length) console.log(`  deps(${deps.length}): ${deps.slice(0, 8).join(" ")}${deps.length > 8 ? " …" : ""}`);
       const rev = (graph.importers?.[i] ?? []).map((d) => files.files[d]?.p).filter(Boolean);
-      if (rev.length) console.log(`  被引用(${rev.length}): ${rev.slice(0, 8).join(" ")}${rev.length > 8 ? " …" : ""}`);
+      if (rev.length) console.log(`  imported by(${rev.length}): ${rev.slice(0, 8).join(" ")}${rev.length > 8 ? " …" : ""}`);
       const hist = history(e.p);
-      if (hist) console.log(`  近期: ${hist}`);
+      if (hist) console.log(`  recent: ${hist}`);
     }
     return;
   }
 
-  // 符号模式
+  // Symbol mode
   const key = arg.toLowerCase();
   const defs = [];
   files.files.forEach((e, i) => {
     if (!e) return;
     for (const [n, ln] of e.syms) if (n.toLowerCase() === key) defs.push({ i, p: e.p, n, ln, e });
   });
-  if (!defs.length) { console.log(`符号未命中：${arg}`); return; }
+  if (!defs.length) { console.log(`Symbol not found: ${arg}`); return; }
   const callers = [];
   files.files.forEach((e, i) => { if (e && e.calls?.includes(defs[0].n)) callers.push(e.p); });
   for (const d of defs.slice(0, 6)) {
     const chunk = d.e.chunks.find((c) => c.s <= d.ln && d.ln <= c.e) ?? d.e.chunks[0];
     console.log(`${d.n}  ${d.p}:${d.ln}${chunk ? `  [${chunk.s}-${chunk.e}]` : ""}`);
   }
-  if (callers.length) console.log(`调用方(${callers.length}): ${callers.slice(0, 10).join(" ")}${callers.length > 10 ? " …" : ""}`);
+  if (callers.length) console.log(`callers(${callers.length}): ${callers.slice(0, 10).join(" ")}${callers.length > 10 ? " …" : ""}`);
   const defIdx = new Set(defs.map((d) => d.i));
   const users = [...new Set(defIdx)].flatMap((i) => (graph.importers?.[i] ?? []).map((d) => files.files[d]?.p)).filter(Boolean);
   const uniq = [...new Set(users)];
-  if (uniq.length) console.log(`引用该文件的(${uniq.length}): ${uniq.slice(0, 10).join(" ")}${uniq.length > 10 ? " …" : ""}`);
+  if (uniq.length) console.log(`importers of that file(${uniq.length}): ${uniq.slice(0, 10).join(" ")}${uniq.length > 10 ? " …" : ""}`);
   const h = history(defs[0].p);
-  if (h) console.log(`近期: ${h}`);
+  if (h) console.log(`recent: ${h}`);
 }
 
 function history(rel) {
@@ -1594,7 +1594,7 @@ function impact(arg) {
   const graph = loadGraph();
   const depth = Math.max(1, Math.min(8, Number(flag("--depth", "3")) || 3));
   const t = resolveTargets(files, arg);
-  if (t.kind === "none") { console.log(`未找到：${arg}`); return; }
+  if (t.kind === "none") { console.log(`Not found: ${arg}`); return; }
   const seen = new Map();
   let frontier = t.idx.filter((i) => files.files[i]);
   for (const i of frontier) seen.set(i, 0);
@@ -1616,31 +1616,31 @@ function impact(arg) {
     if (!byLevel.has(d)) byLevel.set(d, []);
     byLevel.get(d).push(p);
   }
-  console.log(`起点: ${t.idx.map((i) => files.files[i]?.p).filter(Boolean).join(" ")}`);
+  console.log(`start: ${t.idx.map((i) => files.files[i]?.p).filter(Boolean).join(" ")}`);
   for (const [d, list] of [...byLevel.entries()].sort((a, b) => a[0] - b[0])) {
     const tests = list.filter((p) => TEST_FILE.test(p));
-    console.log(`波及 ${d} 跳 (${list.length})${tests.length ? ` · 测试 ${tests.length}` : ""}: ${list.slice(0, 12).join(" ")}${list.length > 12 ? ` …(+${list.length - 12})` : ""}`);
+    console.log(`affects ${d} hop(s) (${list.length})${tests.length ? ` · tests ${tests.length}` : ""}: ${list.slice(0, 12).join(" ")}${list.length > 12 ? ` …(+${list.length - 12})` : ""}`);
   }
   const all = [...seen.keys()].filter((i) => TEST_FILE.test(files.files[i].p));
-  if (all.length) console.log(`建议先跑: ${all.slice(0, 12).map((i) => files.files[i].p).join(" ")}`);
-  if (seen.size === 1) console.log("没有其它文件引用它：改这里的影响面就是这个文件本身（仍要跑构建/类型检查）");
+  if (all.length) console.log(`run first: ${all.slice(0, 12).map((i) => files.files[i].p).join(" ")}`);
+  if (seen.size === 1) console.log("No other file imports it: the impact of changing this is just this file itself (still run build/typecheck)");
 }
 
 function routes(filter = "") {
   const files = needIndex();
   const graph = loadGraph();
   const list = (graph.routes ?? []).filter((r) => !filter || r.path.includes(filter) || r.p.includes(filter));
-  if (!list.length) { console.log(`没有路由记录${filter ? `（过滤：${filter}）` : ""}：这个项目可能没有框架路由，或用的是没识别的写法`); return; }
+  if (!list.length) { console.log(`No route records${filter ? ` (filter: ${filter})` : ""}: this project may have no framework routes, or use syntax this index doesn't recognise`); return; }
   for (const r of list.slice(0, 80)) console.log(`${(r.m || "any").toUpperCase().padEnd(6)} ${r.path}   ${r.p}:${r.line}`);
-  if (list.length > 80) console.log(`… 共 ${list.length} 条`);
+  if (list.length > 80) console.log(`… ${list.length} total`);
 }
 
-// ---------------------------------------------------------------- doctor / stats / 写入
+// ---------------------------------------------------------------- doctor / stats / writes
 
 function doctor() {
   const files = loadFiles();
   const size = (f) => { try { return fs.statSync(path.join(idxDir, f)).size; } catch { return 0; } };
-  if (!files) { console.log(`没有索引：${idxDir}`); console.log(`node ${process.argv[1]} init --root "${root}"`); process.exit(1); }
+  if (!files) { console.log(`No index at: ${idxDir}`); console.log(`node ${process.argv[1]} init --root "${root}"`); process.exit(1); }
   const current = collect();
   const stamp = new Map();
   files.files.forEach((e) => { if (e) stamp.set(e.p, `${e.mtime}:${e.size}`); });
@@ -1655,15 +1655,15 @@ function doctor() {
   const g = loadGraph();
   console.log(`root      ${files.root}`);
   console.log(`builtAt   ${files.builtAt}  (${((Date.now() - Date.parse(files.builtAt)) / 3600e3).toFixed(1)}h ago)`);
-  console.log(`commit    ${files.head || "(非 git)"}${files.head && headCommit() && files.head !== headCommit() ? `  ← 当前 ${headCommit()}（索引落后于代码，find 会自动补）` : ""}`);
-  console.log(`规模      ${live.length} 文件 · ${files.total} 块 · 倒排 ${Object.keys(loadPost()).length} 词`);
-  console.log(`索引体积  files ${mb(size(F_FILES))} · post ${mb(size(F_POST))} · graph ${mb(size(F_GRAPH))}`);
-  console.log(`新鲜度    变更 ${changed} · 已删 ${removed}${changed + removed ? "（下次 find 自动同步）" : " ✅"}`);
-  console.log(`语义层    地图 ${loadMapRows().length} 行 · 别名 ${Object.keys(loadAliasFile())}/内置 ${Object.keys(BUILTIN_ALIAS).length}`);
-  console.log(`路由      ${(g.routes ?? []).length} 条 · 测试文件 ${(g.tests ?? []).length}`);
-  console.log(`语言      ${Object.entries(byLang).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}:${v}`).join(" ")}`);
-  if (noSym.length) console.log(`无符号抽取  ${noSym.length} 个（抽不到结构 → 只能靠关键词命中）: ${noSym.slice(0, 5).map((e) => e.p).join(" ")}`);
-  console.log(`判定      ${changed + removed > live.length * 0.3 ? "过期偏多 → build --full" : "可用"}`);
+  console.log(`commit    ${files.head || "(no git)"}${files.head && headCommit() && files.head !== headCommit() ? `  ← current ${headCommit()} (index lags behind the code; find will catch up)` : ""}`);
+  console.log(`size      ${live.length} files · ${files.total} chunks · ${Object.keys(loadPost()).length} inverted terms`);
+  console.log(`index size files ${mb(size(F_FILES))} · post ${mb(size(F_POST))} · graph ${mb(size(F_GRAPH))}`);
+  console.log(`freshness changed ${changed} · removed ${removed}${changed + removed ? " (next find syncs automatically)" : " ✅"}`);
+  console.log(`semantics map ${loadMapRows().length} rows · aliases ${Object.keys(loadAliasFile())}/builtin ${Object.keys(BUILTIN_ALIAS).length}`);
+  console.log(`routes    ${(g.routes ?? []).length} · test files ${(g.tests ?? []).length}`);
+  console.log(`languages ${Object.entries(byLang).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}:${v}`).join(" ")}`);
+  if (noSym.length) console.log(`no symbols  ${noSym.length} (no structure extracted → keyword hits only): ${noSym.slice(0, 5).map((e) => e.p).join(" ")}`);
+  console.log(`verdict   ${changed + removed > live.length * 0.3 ? "too stale → build --full" : "usable"}`);
   return changed + removed;
 }
 
@@ -1677,11 +1677,11 @@ function mapAdd(need, file, note = "") {
   const row = `| ${need} | \`${file.replace(/`/g, "")}\` | ${note} |`;
   let text = readIf(p);
   if (!text.includes("| 需求（人话） |")) text = text.replace(/\n*$/, "\n") + "\n| 需求（人话） | 主要文件 | 说明 |\n|---|---|---|\n";
-  // 同一个需求只留一行：重复 teach 是「改主意」，不是「再来一条」
+  // One row per request: teaching the same request again means "changed my mind", not "one more row"
   const lines = text.split("\n").filter((l) => !l.startsWith(`| ${need} |`));
   const tail = lines.join("\n").replace(/\n+$/, "\n");
   fs.writeFileSync(p, tail + row + "\n");
-  console.log(`已记一行：${need} → ${file}`);
+  console.log(`Recorded a map row: ${need} → ${file}`);
 }
 
 function aliasAdd(zh, en) {
@@ -1691,49 +1691,49 @@ function aliasAdd(zh, en) {
   data.aliases = data.aliases ?? {};
   data.aliases[zh] = [...new Set([...(data.aliases[zh] ?? []), ...String(en).split(/[,、\s]+/).filter(Boolean)])];
   writeJson(p, data);
-  console.log(`已记别名：${zh} → ${data.aliases[zh].join(", ")}`);
+  console.log(`Recorded alias: ${zh} → ${data.aliases[zh].join(", ")}`);
 }
 
 
-// ---------------------------------------------------------------- 闭环：用法记录 / teach / hook / stats
+// ---------------------------------------------------------------- Closed loop: usage log / teach / hook / stats
 
 const noUsage = flags.has("--no-usage") || process.env.CODEINDEX_NO_USAGE === "1";
 
-/** 每次 find 记一行（不入库）：q / 耗时 / 前几名 / 是否靠地图命中。用来回答「该教哪几条」。 */
+/** One line per find (not committed): q / duration / top hits / whether a map hit. Answers "which lines should be taught". */
 function logUsage(rec) {
   if (noUsage) return;
   try {
     const p = path.join(idxDir, F_USAGE);
     let size = 0;
-    try { size = fs.statSync(p).size; } catch { /* 首次 */ }
+    try { size = fs.statSync(p).size; } catch { /* first run */ }
     if (size > 512 * 1024) {
       const keep = readIf(p).split("\n").filter(Boolean).slice(-300);
       fs.writeFileSync(p, keep.join("\n") + "\n");
     }
     fs.appendFileSync(p, JSON.stringify(rec) + "\n");
-  } catch { /* 记不上不影响查询 */ }
+  } catch { /* failing to log must not break a query */ }
 }
 
 function readUsage() {
   return readIf(path.join(idxDir, F_USAGE)).split("\n").filter(Boolean).map(safeParse).filter(Boolean);
 }
 
-/** map-add + 立刻复测：一条命令完成「教 → 验证」，是这个索引越用越准的唯一入口。 */
+/** map-add + immediate re-rank: one command does "teach → verify", the only entry point that makes this index sharper. */
 function teach(need, file, note = "") {
   ensureScaffold();
   const tgt = file.replace(/:\d+(?:-\d+)?$/, "").replace(/^\.\//, "");
   const files = loadFiles();
   if (files && !files.files.some((e) => e && (e.p === tgt || e.p.endsWith("/" + tgt)))) {
-    console.log(`没写：${tgt} 不在索引范围内（路径写错？用 find 输出里的路径；没建过索引用 init）`);
+    console.log(`Not written: ${tgt} is not in the index (wrong path? use a path from find's output; no index yet? run init)`);
     return 2;
   }
   mapAdd(need, file, note);
   const res = find(need, { log: false });
   const rank = res.top.findIndex((r) => r.p === tgt || r.p.endsWith("/" + tgt)) + 1;
   logUsage({ t: now(), q: need, ms: res.ms, top: res.top.map((r) => r.p), teach: tgt, mapped: true });
-  if (rank === 1) console.log(`复测：第 1 名 ${res.top[0].p}:${res.top[0].at} · ${res.ms}ms —— 下次同一问法直接命中`);
-  else if (rank > 1) console.log(`复测：第 ${rank} 名（${res.ms}ms）—— 已进前 ${rank}，问法再贴近代码用词会更稳`);
-  else console.log(`复测：仍没进候选（${res.ms}ms）—— 这个问法和该文件的词差太远：补一句 alias-add 或换个问法再 teach`);
+  if (rank === 1) console.log(`Re-ranked: #1 ${res.top[0].p}:${res.top[0].at} · ${res.ms}ms — the same question hits directly next time`);
+  else if (rank > 1) console.log(`Re-ranked: #${rank} (${res.ms}ms) — now in the top ${rank}; phrasing closer to the code's words will hold more reliably`);
+  else console.log(`Re-ranked: still not a candidate (${res.ms}ms) — this question is too far from that file's words: add an alias-add or rephrase and teach again`);
   return 0;
 }
 
@@ -1743,22 +1743,22 @@ const HOOK_END = "<!-- code-index:end -->";
 function hookBlock() {
   const me = path.resolve(process.argv[1]);
   return [
-    `${HOOK_BEGIN} — 由 code-index 生成，重跑 hook 可刷新，勿手改 -->`,
-    "## 找代码先查索引（别一上来全仓 grep）",
+    `${HOOK_BEGIN} — generated by code-index; rerun hook to refresh, do not edit by hand -->`,
+    "## Check the code index before searching (don't grep the whole repo first)",
     "",
-    "本目录有机器索引 `.codeindex/`。定位一个功能走三步（≈1s，含读代码）：",
+    "This directory has a machine index under `.codeindex/`. Locating a feature takes three steps (≈1s, including reading code):",
     "",
     "```bash",
-    `node ${me} brief --root . --q "<你的问题>"          # 1. 看摘要：目录簇 / 高频标识符 / 已确认答案`,
-    `node ${me} plan  --root . --q "<你的问题>" \\       # 2. 多路探针一次查完（--ctx 直接带上下文）`,
-    `  --p sym:"<猜的标识符>" --p path:"<目录>" --p word:"<中文说法>" --ctx 3`,
-    `node ${me} teach "<你怎么问的>" <文件>[:行] "说明"  # 3. 答案不对就教一行，下次 1 步命中`,
-    `node ${me} explain <符号|文件> --root .             # 定义 + 谁在用 + 近期提交`,
-    `node ${me} impact <文件|符号> --root .              # 改这里波及哪些文件 / 该先跑哪些测试`,
+    `node ${me} brief --root . --q "<your question>"      # 1. digest: directory clusters / top identifiers / confirmed answers`,
+    `node ${me} plan  --root . --q "<your question>" \\   # 2. run several probes at once (--ctx brings the context)`,
+    `  --p sym:"<guessed identifier>" --p path:"<directory>" --p word:"<plain words>" --ctx 3`,
+    `node ${me} teach "<how you asked>" <file>[:line] "note"  # 3. wrong answer? teach one line — 1-step hit next time`,
+    `node ${me} explain <symbol|file> --root .             # definition + who uses it + recent commits`,
+    `node ${me} impact <file|symbol> --root .              # which files changing this affects / which tests to run first`,
     "```",
     "",
-    "探针：`pin` 文件:行 · `sym` 标识符 · `ident` 字面量 · `regex` 正则 · `path` 目录 · `word` 人话/中文 · `route` 接口。",
-    "规矩：① 定位从 brief/plan 开始，命中就停下读那几行，别先全仓搜；② 索引自动跟随改动（每次查询前增量同步），不用手工 sync；③ 没命中或答错就 teach 一行（写进 `.codeindex/map.md`，随仓库提交，越用越准）；④ 定位最多 5 次工具调用（1 brief + ≤3 plan + 1 read），还不中就换探针种类或收窄 --in；⑤ `.codeindex/` 删掉无损。",
+    "Probes: `pin` file:line · `sym` identifier · `ident` literal · `regex` regex · `path` directory · `word` plain words/Chinese · `route` endpoint.",
+    "Rules: (1) start locating with brief/plan, and on a hit stop to read those lines instead of grepping the whole repo; (2) the index follows changes on its own (incremental sync before each query), no manual sync; (3) on a miss or wrong answer teach one line (writes `.codeindex/map.md`, committed with the repo, sharper with use); (4) at most 5 tool calls per lookup (1 brief + ≤3 plan + 1 read), otherwise switch probe kinds or narrow with --in; (5) deleting `.codeindex/` is lossless.",
     HOOK_END,
   ].join("\n");
 }
@@ -1769,7 +1769,7 @@ function writeHook(rel) {
   let text = readIf(p);
   if (text.includes(HOOK_BEGIN)) text = text.replace(/<!-- code-index:begin[\s\S]*?<!-- code-index:end -->/, body);
   else if (text) text = text.replace(/\n*$/, "\n\n") + body + "\n";
-  else text = `# ${path.basename(root)} — Agent 须知\n\n${body}\n`;
+  else text = `# ${path.basename(root)} — Agent notes\n\n${body}\n`;
   if (readIf(p) !== text) {
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, text);
@@ -1778,7 +1778,7 @@ function writeHook(rel) {
   return { file: rel, changed: false };
 }
 
-/** 把「先查索引」的规矩写进工程里任何 agent 都会读到的文件（幂等，只碰标记块内部）。 */
+/** Write the "check the index first" rule into files any Agent in the project will read (idempotent, only touches the marker block). */
 function hook() {
   const explicit = flag("--file", "");
   const known = ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md", "CONTRIBUTING.md"];
@@ -1786,13 +1786,13 @@ function hook() {
   const list = targets.length ? targets : ["AGENTS.md"];
   if (flags.has("--check")) {
     const missing = list.filter((f) => !readIf(path.join(root, f)).includes(HOOK_BEGIN));
-    if (missing.length) { console.error(`未挂索引规矩：${missing.join(", ")}`); process.exit(1); }
-    console.log(`已挂：${list.join(", ")}`);
+    if (missing.length) { console.error(`Index rule not installed: ${missing.join(", ")}`); process.exit(1); }
+    console.log(`Installed: ${list.join(", ")}`);
     return;
   }
   for (const f of list) {
     const r = writeHook(f);
-    console.log(`${r.changed ? "写入" : "已是最新"}：${r.file}`);
+    console.log(`${r.changed ? "written" : "up to date"}: ${r.file}`);
   }
 }
 
@@ -1814,23 +1814,23 @@ function stats() {
   const asked = [...byQ.entries()];
   const avg = rows.length ? Math.round(rows.reduce((s, r) => s + (r.ms ?? 0), 0) / rows.length) : 0;
   console.log("");
-  console.log(`用法      查询 ${rows.length} 次（plan ${rows.filter((r) => r.plan).length} 次）· 空结果 ${rows.filter((r) => !r.top?.length).length} · 平均 ${avg}ms · 教过 ${rows.filter((r) => r.teach).length} 行`);
-  if (!asked.length) { console.log(`建议      还没有使用记录：先 find 几次，这里会列出「重复问仍不中」和「该教哪几条」`); return stale; }
+  console.log(`usage     ${rows.length} queries (plan ${rows.filter((r) => r.plan).length}) · empty results ${rows.filter((r) => !r.top?.length).length} · avg ${avg}ms · taught ${rows.filter((r) => r.teach).length} lines`);
+  if (!asked.length) { console.log(`advice    no usage records yet: run find a few times; this will list "asked repeatedly, still missing" and "which lines to teach"`); return stale; }
   const unfixed = asked.filter(([q, a]) => a.miss > 0 && a.miss === a.n && !covered(q)).sort((a, b) => b[1].n - a[1].n);
   const hot = asked.filter(([q, a]) => a.n >= 2 && !covered(q) && !unfixed.some(([x]) => x === q)).sort((a, b) => b[1].n - a[1].n);
   if (unfixed.length) {
-    console.log(`仍不中    ${unfixed.length} 句（问了 ${unfixed.reduce((s, [, a]) => s + a.n, 0)} 次都没答案，优先 teach）`);
+    console.log(`still missing    ${unfixed.length} queries (${unfixed.reduce((s, [, a]) => s + a.n, 0)} asks with no answer — teach these first)`);
     for (const [q, a] of unfixed.slice(0, 5)) console.log(`          ${a.n}× ${q}`);
   }
   if (hot.length) {
-    console.log(`该教      ${hot.length} 句问过 ≥2 次还靠现场检索（教一行下次就稳）`);
-    for (const [q, a] of hot.slice(0, 5)) console.log(`          ${a.n}× ${q}   → 现 top1: ${a.top[0] ?? "(空)"}`);
+    console.log(`worth teaching   ${hot.length} queries asked ≥2 times and still relying on live search (one taught line makes them solid)`);
+    for (const [q, a] of hot.slice(0, 5)) console.log(`          ${a.n}× ${q}   → current top1: ${a.top[0] ?? "(empty)"}`);
   }
-  if (!unfixed.length && !hot.length) console.log(`建议      常用问法都已在地图上，保持 teach 即可`);
+  if (!unfixed.length && !hot.length) console.log(`advice    the common questions are all on the map; keep teaching`);
   return stale;
 }
 
-// ---------------------------------------------------------------- 主流程
+// ---------------------------------------------------------------- Main
 
 
 if (cmd === "help" || flags.has("--help")) {
@@ -1842,15 +1842,15 @@ if (cmd === "help" || flags.has("--help")) {
   if (!flags.has("--no-hook")) {
     for (const f of ["AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md"].filter((x) => fs.existsSync(path.join(root, x)) || x === "AGENTS.md")) {
       const w = writeHook(f);
-      if (w.changed) console.log(`已把「先查索引」写进 ${w.file}（agent 会自己读到，--no-hook 可关）`);
+      if (w.changed) console.log(`Wrote the "check the index first" rule into ${w.file} (Agents will read it on their own; --no-hook disables)`);
     }
   }
-  console.log(`就绪：node ${path.basename(process.argv[1])} find "<一句需求>"  ·  索引在 ${path.join(root, DIR)}`);
+  console.log(`Ready: node ${path.basename(process.argv[1])} find "<one-line request>"  ·  index at ${path.join(root, DIR)}`);
 } else if (cmd === "sync") {
   lastSync = sync({});
 } else if (cmd === "find" || cmd === "search") {
   const q = positional.join(" ").trim();
-  if (!q) { console.error('用法: find "<一句需求>" [--root DIR] [--limit 6] [--in 路径]'); process.exit(64); }
+  if (!q) { console.error('Usage: find "<one-line request>" [--root DIR] [--limit 6] [--in PATH]'); process.exit(64); }
   const res = find(q);
   if (asJson) console.log(JSON.stringify({ ...res, top: res.top.map((r) => ({ p: r.p, at: r.at, sym: r.sym, score: r.score, why: r.why, lines: r.lines })) }, null, 2));
   else showFind(res);
@@ -1872,41 +1872,41 @@ if (cmd === "help" || flags.has("--help")) {
   stats();
 } else if (cmd === "doctor" || cmd === "check") {
   const stale = doctor();
-  // check 给 CI / git hook 用：索引落后于工作树就退出 1
-  if (cmd === "check" && stale > 0) { console.error(`索引过期：${stale} 个文件未同步（node code-index.mjs sync）`); process.exit(1); }
+  // check is for CI / git hooks: exit 1 when the index lags behind the working tree
+  if (cmd === "check" && stale > 0) { console.error(`Index stale: ${stale} files not synced (node code-index.mjs sync)`); process.exit(1); }
 } else if (cmd === "probe") {
   const [rel, lineArg] = positional;
-  if (!rel) { console.error('用法: probe <相对路径> [行号]   # 看某块实际进了索引的词与权重'); process.exit(64); }
+  if (!rel) { console.error('Usage: probe <relative path> [line]   # show the tokens and weights a chunk actually indexed'); process.exit(64); }
   const files = loadFiles();
   const meta = collect().find((m) => m.p === rel || m.p.endsWith("/" + rel));
-  if (!meta) { console.error("文件不在索引范围：" + rel); process.exit(2); }
+  if (!meta) { console.error("File is not in the index: " + rel); process.exit(2); }
   const entry = analyze(meta.p, readIf(path.join(root, meta.p)), meta, loadGraph().locale ?? {});
   const at = Number(lineArg ?? 0);
-  console.log(`${entry.p}  ${entry.loc} 行 · ${entry.chunks.length} 块 · 符号 ${entry.syms.map((x) => x[0]).slice(0, 8).join(" ")}`);
+  console.log(`${entry.p}  ${entry.loc} lines · ${entry.chunks.length} chunks · symbols ${entry.syms.map((x) => x[0]).slice(0, 8).join(" ")}`);
   entry.chunks.forEach((c, ci) => {
     if (at && !(c.s <= at && at <= c.e)) return;
     const bag = entry.toks[ci] ?? new Map();
     const top = [...bag.entries()].sort((a, b) => b[1] - a[1]);
-    console.log(`[${ci}] ${c.name || "(无名)"} ${c.s}-${c.e} · ${bag.size} 词`);
+    console.log(`[${ci}] ${c.name || "(unnamed)"} ${c.s}-${c.e} · ${bag.size} tokens`);
     if (!at) return;
     console.log("  " + top.slice(0, 40).map(([t, w]) => `${t}:${w}`).join("  "));
   });
 } else if (cmd === "map-add") {
   const [need, file, note] = positional;
-  if (!need || !file) { console.error('用法: map-add "<需求词>" "<相对路径>[:行]" ["说明"]'); process.exit(64); }
+  if (!need || !file) { console.error('Usage: map-add "<request phrase>" "<relative path>[:line]" ["note"]'); process.exit(64); }
   mapAdd(need, file, note ?? "");
 } else if (cmd === "teach") {
   const [need, file, note] = positional;
-  if (!need || !file) { console.error('用法: teach "<你怎么问的>" "<相对路径>[:行]" ["说明"]'); process.exit(64); }
+  if (!need || !file) { console.error('Usage: teach "<how you asked>" "<relative path>[:line]" ["note"]'); process.exit(64); }
   const rc = teach(need, file, note ?? "");
   if (rc) process.exit(rc);
 } else if (cmd === "hook") {
   hook();
 } else if (cmd === "alias-add") {
   const [zh, en] = positional;
-  if (!zh || !en) { console.error('用法: alias-add "<中文词>" "en1,en2"'); process.exit(64); }
+  if (!zh || !en) { console.error('Usage: alias-add "<term>" "en1,en2"'); process.exit(64); }
   aliasAdd(zh, en);
 } else {
-  console.error(`未知命令：${cmd}`);
+  console.error(`Unknown command: ${cmd}`);
   process.exit(64);
 }

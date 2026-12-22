@@ -168,7 +168,7 @@ export const zh = {
   "settings.platform.log": "后端日志",
   "settings.platform.helpLink": "排障信息在「帮助与诊断」→",
   "settings.platform.about": "关于本程序",
-  "settings.platform.aboutTitle": "产品名、版本、构建号、公司主体、支持邮箱与数据目录",
+  "settings.platform.aboutTitle": "产品名、版本、构建号、项目主体、支持邮箱与数据目录",
   "settings.platform.buildLabel": "构建",
   "path.copy": "复制完整路径",
 
@@ -852,7 +852,7 @@ export const zh = {
   "about.field.product": "产品",
   "about.field.version": "版本",
   "about.field.build": "构建号",
-  "about.field.company": "公司主体",
+  "about.field.company": "项目主体",
   "about.field.copyright": "版权",
   "about.field.email": "支持邮箱",
   "about.copyEmail": "复制邮箱",

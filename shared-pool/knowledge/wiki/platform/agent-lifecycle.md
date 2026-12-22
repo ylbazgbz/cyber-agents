@@ -1,76 +1,74 @@
 # Agent Lifecycle Management
 
-> 置信度：高 | 来源：engine/agent/ + CLAUDE.md | 最后更新：2026-09
+> Confidence: high | Source: engine/agent/ + CLAUDE.md | Last updated: 2026-09
 
-## Agent 是什么
+## What an Agent Is
 
-Agent = 一个 Workspace 目录：
+An Agent = one Workspace directory:
 
 ```text
 agent/
-├── agent.md           # 系统提示词（我是谁、遵守什么规则）
-├── skills/            # 会什么
-├── knowledge/         # 知道什么
-├── workflows/         # 怎么做
+├── agent.md           # system prompt (who I am, which rules I follow)
+├── skills/            # what I can do
+├── knowledge/         # what I know
+├── workflows/         # how I do it
 └── .agent/
-    ├── manifest.yaml  # name 等元信息
+    ├── manifest.yaml  # metadata such as name
     └── runtime.yaml   # provider / model / permissions
 ```
 
-## 创建流程
+## Creation Flow
 
 ```text
-Meta-Agent → Fork（快照复制核心资产）→ New Agent Workspace
+Meta-Agent → Fork (snapshot copy of core assets) → New Agent Workspace
 ```
 
-- 新建 Agent **永远从 meta-agent fork**，不是空目录
-- fork 用 `git archive` 从**已提交的 revision** 导出
-- 源仓库必须干净
-- 复制时排除 `.git` 和 `sessions/`
-- fork 时会重写 agent.md 第一段里的自称（H1 与身份块）
+- A new Agent **always forks from the meta-agent**, never an empty directory
+- The fork exports from a **committed revision** via `git archive`
+- The source repository must be clean
+- `.git` and `sessions/` are excluded from the copy
+- The fork rewrites the self-reference in the first paragraph of agent.md (the H1 and the identity block)
 
-## 继承规则
+## Inheritance Rules
 
-- 继承只在**创建时**发生（fork 快照复制）
-- 之后下游 Agent 终生独立，不与源同步
-- 平台没有运行时同步公共资产的机制
+- Inheritance happens **only at creation time** (a fork snapshot copy)
+- After that the downstream Agent stays independent for life and does not sync with the source
+- The platform has no mechanism to sync shared assets at runtime
 
-## 必需资产
+## Required Assets
 
-- `agent.md`：必须存在
-- `.agent/manifest.yaml`：必须有非空 `name`
-- 默认还要求 `.git/HEAD`
+- `agent.md`: must exist
+- `.agent/manifest.yaml`: must have a non-empty `name`
+- `.git/HEAD` is required by default as well
 
-## 进化约束
+## Evolution Constraints
 
-Agent 只能修改自己的这四类资产（外加自己的 `gene.local.md` 本地层）：
+An Agent may only modify these four asset classes of its own (plus its own local layer `gene.local.md`):
 
 ```text
 agent.md / gene.local.md / skills/ / knowledge/ / workflows/
 ```
 
-平台核心基因 `gene.md` **不在这里**：全平台唯一一份，在共享池根（`<数据根>/shared-pool/gene.md`），
-由人批准后改、下一轮全平台一起生效（2026-11-03 从「每个 Agent 一份」改过来）。工作区里若还有同名文件，
-那只是迁移前的遗留副本，池里有平台基因后它就不再被读到，也不许再 `git_commit`。
+The platform core gene `gene.md` **is not here**: there is exactly one for the whole platform, at the Shared Pool root (`<data root>/shared-pool/gene.md`), changed only after a human approves it and taking effect platform-wide on the next round (switched from "one per Agent" on 2026-11-03). If a file of the same name is still sitting in a workspace, it is only a leftover copy from before the migration; once the pool holds the platform gene, that copy is no longer read, and running `git_commit` on it is not allowed either.
 
-禁止修改：
+Forbidden to modify:
 ```text
-.agent/ / 权限 / 密钥 / Runtime 配置 / 平台代码 / 其他 Agent
+.agent/ / permissions / keys / Runtime config / platform code / other Agents
 ```
 
-## 关键不变量
+## Key Invariants
 
-| 不变量 | 说明 |
+| Invariant | Notes |
 |--------|------|
-| meta-agent 不能创建也不能删除 | 平台硬编码 |
-| 新建 Agent 永远从 meta-agent fork | 不是空目录 |
-| fork 源必须干净 | git status 无未提交改动 |
-| 进化不能删除自身自进化入口 | `agent.md` 的 Self-Evolution 段 + `skills/self-improve/` |
+| The meta-agent can be neither created nor deleted | hardcoded in the platform |
+| A new Agent always forks from the meta-agent | never an empty directory |
+| The fork source must be clean | git status shows no uncommitted changes |
+| Evolution must not delete its own self-evolution entry point | the Self-Evolution section of `agent.md` + `skills/self-improve/` |
 
-## Session 与资产指纹
+## Session and Asset Fingerprint
 
-- `agent.md` / `skills/` 是创建时烤进系统提示词的
-- 每轮开始时比对 `Session.assetsFingerprint`
-- 变了就 dispose + runtime session 重建
-- 这是自进化「本会话下一轮生效」的实现
-- `knowledge/` / `workflows/` 是模型当场读的，故意不纳入指纹
+- `agent.md` / `skills/` are baked into the system prompt at creation time
+- Every round starts by comparing `Session.assetsFingerprint`
+- If it changed, dispose + rebuild the runtime session
+- This is how "self-evolution takes effect on the next round of this Session" is implemented
+- `knowledge/` / `workflows/` are read live by the model, so they are deliberately left out of the fingerprint

@@ -1,65 +1,65 @@
 # Platform Architecture Overview
 
-> 置信度：高 | 来源：CLAUDE.md + docs/整体设计.md + 代码分析 | 最后更新：2026-09
+> Confidence: high | Source: CLAUDE.md + docs/整体设计.md + code analysis | Last updated: 2026-09
 
-## 一句话
+## In One Line
 
-Cyber Agents 是一个可自进化的多 Agent 平台，核心理念是 **Agent = 一个 Workspace 目录**。平台提供执行设施（Agent 管理 / Runtime / Workflow Engine / Knowledge / Session / Git），不替 Agent 编排任务。
+Cyber Agents is a self-evolving multi-Agent platform whose core idea is **Agent = one Workspace directory**. The platform provides execution facilities (Agent management / Runtime / Workflow Engine / Knowledge / Session / Git) and does not orchestrate tasks on the Agent's behalf.
 
-## 分层架构
+## Layered Architecture
 
 ```text
-User → HTTP API / UI（端口由 listen.json 决定；源码检出缺省 8091，Vite dev 8092）
+User → HTTP API / UI (port decided by listen.json; 8091 by default in a source checkout, Vite dev 8092)
          │
     ┌────┼────┐
     ▼    ▼    ▼
 Agent  Session  Asset (Skill/Workflow/Knowledge)
-管理         执行
+manage         run
     │         │
     ▼         ▼
 Filesystem  Runtime Adapter → LLM (Pi/DSH/OpenCode/Codex/Claude)
 + Git
 ```
 
-## 核心目录结构
+## Core Directory Layout
 
 ```text
 cyber-agents/
-├── engine/           # 平台核心代码
-│   ├── agent/        # Agent 管理（Repository, Workspace 判断）
-│   ├── session/      # 会话管理（平台侧唯一事实来源）
-│   ├── runtime/      # Runtime Adapter（统一接口，不统一 Runtime）
-│   ├── workflow/     # Workflow Engine（Unit = Action + Gate）
-│   ├── knowledge/    # Knowledge Store（纯文件，无索引）
-│   ├── storage/      # 文件存储
-│   └── model-connections/ # 模型连接管理
-├── server/           # HTTP API 服务
-├── ui/               # Web UI（Vite dev server）
-├── meta-agent/       # 元 Agent（仓库根目录，不是 agents/ 下）
-├── agents/           # 用户创建的 Agent
-├── runtime/          # Runtime 二进制和配置
-├── scripts/          # 启停脚本
-├── tests/            # 测试（vitest）
-└── docs/             # 设计文档
+├── engine/           # platform core code
+│   ├── agent/        # Agent management (Repository, Workspace checks)
+│   ├── session/      # Session management (the platform's single source of truth)
+│   ├── runtime/      # Runtime Adapter (unified interface, not unified Runtime)
+│   ├── workflow/     # Workflow Engine (Unit = Action + Gate)
+│   ├── knowledge/    # Knowledge Store (plain files, no index)
+│   ├── storage/      # file storage
+│   └── model-connections/ # model connection management
+├── server/           # HTTP API service
+├── ui/               # Web UI (Vite dev server)
+├── meta-agent/       # the Meta-Agent (at the repo root, not under agents/)
+├── agents/           # Agents created by the user
+├── runtime/          # runtime binaries and config
+├── scripts/          # start/stop scripts
+├── tests/            # tests (vitest)
+└── docs/             # design docs
 ```
 
-## 关键路径规则
+## Key Path Rules
 
-| 路径 | 说明 |
+| Path | Notes |
 |------|------|
-| `cyber-agents/meta-agent/` | 元 Agent（平台仓库 track） |
-| `cyber-agents/agents/<name>/` | 用户创建的 Agent（各自独立 git） |
-| `engine/agent/repository.ts` | meta-agent 解析为 `dirname(agentsRoot)/meta-agent` |
-| `runtime/model-connections.json` | 平台级模型连接配置 |
-| `$XDG_RUNTIME_DIR/cyber-agents/api.pid` | API 进程 PID（不是仓库里的 `.run/`） |
-| `~/.local/state/cyber-agents/logs/api.log` | API 日志，5MB 轮转 |
+| `cyber-agents/meta-agent/` | the Meta-Agent (tracked by the platform repo) |
+| `cyber-agents/agents/<name>/` | Agents created by the user (each with its own git) |
+| `engine/agent/repository.ts` | resolves the meta-agent to `dirname(agentsRoot)/meta-agent` |
+| `runtime/model-connections.json` | platform-level model connection config |
+| `$XDG_RUNTIME_DIR/cyber-agents/api.pid` | API process PID (not the `.run/` inside the repo) |
+| `~/.local/state/cyber-agents/logs/api.log` | API log, 5MB rotation |
 
-## 分层边界
+## Layer Boundaries
 
-| 层 | 路径 | 说明 |
+| Layer | Path | Notes |
 |---|---|---|
-| 平台代码 | `engine/` `server/` `ui/` `docs/` `tests/` | 平台仓库自有 git |
-| 平台的元 Agent | `meta-agent/`（仓库根目录） | 被平台仓库 track |
-| 用户 Agent | `agents/<name>/` | 各自独立 git，被 `.gitignore` 排除 |
+| Platform code | `engine/` `server/` `ui/` `docs/` `tests/` | the platform repo's own git |
+| The platform's Meta-Agent | `meta-agent/` (repo root) | tracked by the platform repo |
+| User Agents | `agents/<name>/` | each its own git, excluded by `.gitignore` |
 
-**关键约束**：改平台代码时不要碰 `agents/`——那里的东西不属于平台仓库。
+**Key constraint**: when changing platform code, don't touch `agents/` — what lives there does not belong to the platform repo.

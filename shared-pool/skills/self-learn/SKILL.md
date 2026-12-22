@@ -2,12 +2,12 @@
 name: self-learn
 version: 2.2.0
 category: meta
-description: 从真实任务中发现知识缺口，验证新知识，并将可复用结论沉淀为可靠 Knowledge 或 Skill。
+description: Find knowledge gaps in real tasks, validate new knowledge, and turn reusable conclusions into reliable Knowledge or Skills.
 ---
 
 # Self-Learn
 
-Self-Learn 的目标不是“记住发生过什么”，而是把经过验证的经验转化为未来可复用的能力。
+The goal of Self-Learn is not to "remember what happened" but to convert validated experience into capabilities that can be reused in the future.
 
 ```text
 Experience / Failure
@@ -28,28 +28,28 @@ Reusable Learning
  └─ Workflow Rule
 ```
 
-## 学习边界
+## Learning Boundaries
 
-只处理真实存在的 Knowledge Gap。若根因是 Workflow、Gate、Runtime 或执行错误，不要把流程问题伪装成知识问题。
+Only deal with Knowledge Gaps that really exist. If the root cause is a Workflow, a Gate, the Runtime, or an execution error, do not dress a process problem up as a knowledge problem.
 
-## 学习规则
+## Learning Rules
 
-1. 本地知识优先；需要外部信息时验证来源和时效性。
-2. 新知识先视为 `candidate`，不能因为模型认为正确就直接升级为可靠知识。
-3. 尽可能通过真实任务、测试、交叉来源或可重复实验验证。
-4. 学习结论必须记录证据、适用范围和已知限制。
-5. 只有具有重复使用价值的结论才进入长期 Knowledge / Skill / Workflow；一次性事实保留在 Experience。
-6. 新学习不能覆盖与现有知识冲突的内容而不记录冲突。
-7. 验证失败时记录失败证据，不强行沉淀为知识。
+1. Local knowledge comes first; when external information is needed, verify the source and whether it is still current.
+2. Treat new knowledge as `candidate` first; never promote it to reliable knowledge just because the model believes it is right.
+3. Validate through real tasks, tests, cross-checked sources, or repeatable experiments whenever possible.
+4. A learning conclusion must record evidence, scope of applicability, and known limits.
+5. Only conclusions with reuse value enter long-term Knowledge / Skill / Workflow; one-off facts stay in Experience.
+6. New learning must not silently overwrite anything that conflicts with existing knowledge; record the conflict.
+7. When validation fails, record the failure evidence instead of forcing it into knowledge anyway.
 
-## 沉淀判断
+## Where It Lands
 
-- **Knowledge**：稳定事实、原则、领域知识。
-- **Skill**：可重复执行的方法、步骤、判断规则。
-- **Workflow Rule**：影响任务顺序、分支、Gate 或重试策略的流程规律。
-- **Experience**：尚未证明具有普适性的具体事件。
+- **Knowledge**: stable facts, principles, domain knowledge.
+- **Skill**: repeatable methods, steps, decision rules.
+- **Workflow Rule**: process rules that affect task ordering, branches, Gates, or retry strategy.
+- **Experience**: specific events whose general applicability is not yet proven.
 
-## 输出
+## Output
 
 ```text
 Gap
@@ -59,6 +59,6 @@ Scope / Limits
 Reusable As Asset
 ```
 
-规则：学习必须改变未来的可用知识或能力，而不是只增加一条漂亮的总结；没有证据就保持 candidate。
+Rule: learning must change the knowledge or capability available in the future, not just add a nice-looking summary; without evidence it stays a candidate.
 
-不要把 Agent 自评当成知识有效性的唯一证据。
+Do not treat an Agent's self-assessment as the only evidence that knowledge is valid.

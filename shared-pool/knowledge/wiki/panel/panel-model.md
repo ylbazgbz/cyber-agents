@@ -1,65 +1,62 @@
-# 面板：Agent 的第二块屏
+# Panel: the Agent's Second Screen
 
-> 置信度：高（代码 + 设计评审） | 来源：`common/engine/agent/panels.ts`、`common/server/routes/agents.ts`、`docs/详细设计/32-抽屉交互面板设计.md` | 最后更新：2026-11-16
+> Confidence: high (code + design review) | Source: `common/engine/agent/panels.ts`, `common/server/routes/agents.ts`, `docs/详细设计/32-抽屉交互面板设计.md` | Last updated: 2026-11-16
 
-## 一句话
+## In One Line
 
-对话是「说」，面板是「看」。同一个 Agent，除了在对话框里一行行写字，还能在工作区 `panels/<id>/` 下写一个
-纯 HTML 网页，平台把它摆进右侧抽屉渲染——人不用往下翻，也能一直看着。
+Conversation is "saying", a panel is "looking". The same Agent, besides writing line after line in the chat box, can also write a
+plain HTML page under `panels/<id>/` in its workspace, and the platform puts it in the right-hand drawer to render — people don't have to scroll down, they can keep it in view.
 
-## 为什么需要它
+## Why It Exists
 
-文字是串行的。一份 20 行的清单，人得一行行读；同一个清单排成表，人一眼扫完。差别不在信息量，在**呈现**。
+Text is serial. A 20-row checklist has to be read row by row; the same checklist laid out as a table is scanned in one glance. The difference is not the amount of information, it is the **presentation**.
 
-在此之前，Agent 想让用户「看见」结构，只有两条路：
+Before this, an Agent that wanted the user to "see" structure had only two routes:
 
-- 把 markdown 表格塞进回答——可行，但会夹在对话流里，翻两轮就找不到了；
-- 生成一个 HTML 文件当附件——用户得下载、另存、用浏览器打开，成本高到没人愿意做。
+- stuff a markdown table into the answer — workable, but it sits in the conversation stream and is gone after two rounds;
+- generate an HTML file as an attachment — the user has to download it, save it, open it in a browser; the cost is high enough that nobody bothers.
 
-面板把这条路压到零成本：文件就放在工作区里，抽屉一直开着，改一下文件几秒后画面就变了。
+A panel pushes that route to zero cost: the file just sits in the workspace, the drawer stays open, and a few seconds after the file changes the picture changes.
 
-## 它是文件，不是消息
+## It Is a File, Not a Message
 
-这是最关键的一条。面板**不是**平台的一个功能模块，而是 Agent 自己的一个文件：
+This is the most critical point. A panel **is not** a feature module of the platform; it is a file of the Agent's own:
 
-- Agent 用自己本来就有的写文件能力做面板（`write` / `edit`），没有新工具、没有新接口；
-- 平台**只读**面板目录，只负责两件事：摆进抽屉、跟着文件变化刷新；
-- 面板**不与对话交互**：不回填输入框、不发消息、不触发回合，平台侧不注册任何面板消息监听。
+- the Agent builds panels with the file-writing ability it already has (`write` / `edit`) — no new tool, no new API;
+- the platform **only reads** the panel directory and does just two things: put it in the drawer, refresh it as the file changes;
+- a panel **does not interact with the conversation**: it never fills the input box, sends a message, or triggers a turn; the platform registers no listener for panel messages at all.
 
-所以「Agent 会写网页」这件事，直接等于「Agent 会做界面」，中间不需要任何适配层。
+So "the Agent can write a web page" directly equals "the Agent can build an interface", with no adapter layer in between.
 
-## 三件套：skill / 知识 / 注入
+## The Three Pieces: Skill / Knowledge / Injection
 
-只给 Agent 一块能写面板的地方是不够的——它得先**知道**自己能写、**知道**怎么写、**知道**什么时候该写。三层分工：
+Giving the Agent a place to write panels is not enough — it first has to **know** it can write them, **know** how, and **know** when it should. The work splits across three layers:
 
-| 层 | 位置 | 解决什么 | 什么时候到 Agent 眼前 |
+| Layer | Location | What it answers | When it reaches the Agent |
 | --- | --- | --- | --- |
-| 事实 | 每轮注入的「## 你的面板」段 | 我有哪些面板 | 有面板时才注入，没有就一行不出现 |
-| 做法 | `skills/panel-authoring/SKILL.md` | 怎么写出一个好面板 | Agent 决定要做时去读 |
-| 判断 | 本页与 `panel-lifecycle.md` | 什么时候该做、什么时候该删 | 命中主题时读 |
+| Fact | the `## 你的面板` section injected every turn | which panels I have | injected only when there are panels; otherwise not a line appears |
+| Method | `skills/panel-authoring/SKILL.md` | how to write a good panel | the Agent reads it when it decides to build one |
+| Judgment | this page and `panel-lifecycle.md` | when to build one, when to delete it | read when the topic comes up |
 
-为什么事实必须进每轮注入：Skill 只有 Agent **主动去读**时才有用，而「这一轮要不要开面板」是每轮都要判断的事。
-一个 Agent 昨天写了面板、今天忘了它叫什么——那是这个功能最容易死掉的地方（面板写好了没人用）。
-平台已有的分工本来就是这样：`skills/` 目录的内容是**平台能直接报的事实**，`skills/<name>/SKILL.md`
-的正文是**Agent 主动去读的做法**。面板沿用同一分工。
+Why the fact has to be in the every-turn injection: a Skill only helps when the Agent **goes and reads it**, while "do I open a panel this round" is a decision every round. An Agent that wrote a panel yesterday and today has forgotten its name — that is where this feature dies most easily (a panel built, nobody uses it). The platform's existing division of labor already works this way: what is in the `skills/` directory is **a fact the platform can state directly**, and the body of `skills/<name>/SKILL.md` is **method the Agent goes and reads**. Panels follow the same split.
 
-## 与「产物」的区别
+## Difference from an Artifact
 
-面板是**资产**，不是产物：
+A panel is an **asset**, not an artifact:
 
-| | 面板 `panels/<id>/` | 产物 `artifacts/` |
+| | Panel `panels/<id>/` | Artifact `artifacts/` |
 | --- | --- | --- |
-| 进 git | 是 | 否 |
-| 随导出走 | 是 | 否 |
-| 会一直存在 | 是，直到 Agent 删 | 是，但不属于能力 |
-| 谁看 | 用户，实时 | 用户，事后（多份草稿、比对图） |
+| Goes into git | yes | no |
+| Travels with an export | yes | no |
+| Stays around | yes, until the Agent deletes it | yes, but it isn't capability |
+| Who looks | the user, in real time | the user, afterwards (drafts, comparison images) |
 
-判据：**这块屏下次还有用吗？** 有用就是面板，一次性渲染结果写完就没人看的，放 `artifacts/`。
+Criterion: **will this screen still be useful next time?** If yes it is a panel; a one-off rendering nobody looks at once it is written goes in `artifacts/`.
 
-## 已知的取舍
+## Known Trade-offs
 
-- **同源，不做完全隔离**（2026-11-16 用户定）。面板与平台页面同源，所以能引 `style.css`、能 `fetch` 同源接口，
-  但也能读到 `parent.document` 和平台的 `localStorage`。接受这个代价的理由：面板是这台机器上的 Agent 自己写的，
-  与本机 Agent 同一信任级别——防的不是 Agent，是「面板里能加载远程脚本」这类意外。
-- **不能写**。面板里 `fetch` 到一个写接口在技术上是通的（同源），但那不是它的定位；Agent 要改数据就自己改文件。
-- **抽屉宽度有限**（约 400–600px）。这是「第二块屏」不是「第二个窗口」，宽表要拆。
+- **Same origin, not fully isolated** (decided by the user on 2026-11-16). A panel shares the origin with the platform page, so it can pull in `style.css` and `fetch` same-origin
+  APIs, but it can also read `parent.document` and the platform's `localStorage`. The reason this cost is accepted: the panel was written by the Agent on this machine itself,
+  at the same trust level as the local Agent — what is being guarded against is not the Agent but accidents like "a panel can load a remote script".
+- **No writes**. A panel `fetch`ing a write API is technically possible (same origin), but that is not what it is for; an Agent that wants to change data changes the file itself.
+- **The drawer is narrow** (about 400–600px). This is a "second screen", not a "second window"; wide tables have to be split.

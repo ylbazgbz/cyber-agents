@@ -1,6 +1,6 @@
 # Learning Model
 
-Learning 的最小闭环：
+The minimal Learning loop:
 
 ```text
 Experience
@@ -16,4 +16,4 @@ Task Validation
 Validated Knowledge
 ```
 
-经验是事实，知识是可复用规律。单次观察不应直接升级为长期规则；重复失败应降低 confidence 并触发重新验证。
+Experience is fact, knowledge is a reusable regularity. A single observation should never be promoted straight to a long-term rule; repeated failures should lower confidence and trigger re-validation.

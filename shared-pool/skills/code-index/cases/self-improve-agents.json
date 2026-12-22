@@ -1,6 +1,6 @@
 {
-  "_说明": "code-index 验收用例 v1（项目：cyber-agents 平台源码）。query = 用户会怎么说，expect = 正确文件路径片段（命中 top3 即算过）。",
-  "_基线": "2026-11-03 实测：无索引时同类问句平均 10–16 次工具调用才命中；目标 ≤3 次（1 次 search + 1~2 次 read 命中行）。",
+  "_说明": "code-index acceptance cases v1 (project: Cyber Agents platform source). query = what the user would say, expect = the correct file path fragment (a top3 hit passes).",
+  "_基线": "Measured 2026-11-03: without an index, comparable questions take 10–16 tool calls to hit on average; target ≤3 calls (1 search + 1~2 reads of the hit line).",
   "cases": [
     {
       "id": "ui-session-search",

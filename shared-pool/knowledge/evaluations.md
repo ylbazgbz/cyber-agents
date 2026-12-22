@@ -1,13 +1,13 @@
-# 进化评估记录
+# Evolution Evaluation Records
 
-用数据回答“我有没有变强”。
+Using data to answer "did I actually get stronger".
 
-## 使用规则
+## Rules of Use
 
-- 每个数据点必须回链真实 Task / Gate / 测试 / 用户反馈。
-- 改进必须有 baseline → change → outcome；否则只能称为修改，不能称为变强。
+- Every data point must link back to a real Task / Gate / test / user feedback.
+- An improvement must have baseline → change → outcome; otherwise it is only a modification, not getting stronger.
 
-## 数据点格式
+## Data Point Format
 
 ```yaml
 ## EVAL-XXX
@@ -16,24 +16,24 @@ task_id: TASK-XXXX
 change_id: PROP-XXXX | KNOW-XXXX | none
 category: task | knowledge | skill | workflow | gate
 baseline:
-  metric: <指标>
-  value: <数值或明确状态>
-change: <发生了什么改变>
+  metric: <metric>
+  value: <number or explicit state>
+change: <what changed>
 outcome:
-  metric: <同一指标>
-  value: <结果>
+  metric: <the same metric>
+  value: <result>
   status: improved | unchanged | regressed | unknown
-evidence: <Gate/测试/产物/用户反馈>
+evidence: <Gate / test / artifact / user feedback>
 next_action: reinforce | keep | revise | revert | research
 ```
 
 ## 2026-08
 
-- 任务数: 1（TASK-0001 机制评审与对齐修复）
-- 用户纠正率: 100%（1/1；该任务要求全修）
-- Critical 首次通过率: N/A
+- Tasks: 1 (TASK-0001 mechanism review and alignment fixes)
+- User correction rate: 100% (1/1; that task required fixing everything)
+- Critical first-pass rate: N/A
 - Improvement Rate: N/A
 - Regression Rate: N/A
 - Knowledge Validation Rate: N/A
 - Knowledge Failure Rate: N/A
-- 备注: 原型端到端闭环的历史记录；后续必须以真实任务建立 baseline。
+- Notes: historical record of the prototype end-to-end loop; baselines must be established from real tasks going forward.

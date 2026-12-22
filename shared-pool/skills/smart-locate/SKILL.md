@@ -2,56 +2,56 @@
 name: smart-locate
 version: 1.0.0
 category: capability
-description: 找文件/模板/模型/配置/日志时的标准搜索顺序——先看已知根目录，再限目录查找，最后才允许带刹车的全盘扫描。避免裸 find / 卡在外部盘上。
+description: The standard search order for finding files / templates / models / configs / logs — check the known roots first, then search within a bounded directory, and only then allow a full-disk scan with brakes. Avoid bare find / getting stuck on external drives.
 ---
 
 # Smart Locate
 
-用于任何「这个文件在哪」的问题：工作流模板、模型权重、配置、日志、脚本。
+For any "where is this file" question: workflow templates, model weights, configs, logs, scripts.
 
-## 硬规则
+## Hard Rules
 
-不要一上手就 `find /`。全盘扫描在挂了大容量盘（`/media`、`/mnt`、网络盘）的机器上会跑几分钟到几十分钟，进程进入 `D` 状态（不可中断 IO），界面上表现为「已卡住」，实际是在空转烧磁盘。
+Do not start with `find /`. A full-disk scan on a machine with large drives mounted (`/media`, `/mnt`, network shares) runs for minutes to tens of minutes, the process enters `D` state (uninterruptible IO), and the UI just shows "stuck" while it is actually spinning and burning disk.
 
-## 四步顺序（必须按序，前一步失败才走下一步）
+## Four-Step Order (in order; only fall through when the previous step fails)
 
-1. **猜根目录，直接 ls**：先用手上已知的项目根/数据根。
+1. **Guess the root and ls it**: start from the project root / data root you already know.
 
    ```bash
    ls <root>; ls <root>/models; ls <root>/user/default/workflows
    ```
 
-   大多数情况到这一步就找到了。
+   Nine times out of ten this step already finds it.
 
-2. **限目录递归**：关键词取最短的唯一片段（`*minimax*` 而不是 `*minimax_h3_video_vae_fp16*`）。
+2. **Bounded recursive search**: pick the shortest unique fragment as the keyword (`*minimax*`, not `*minimax_h3_video_vae_fp16*`).
 
    ```bash
-   find <已知根> -maxdepth 4 -name "*关键词*" 2>/dev/null | head -20
+   find <known-root> -maxdepth 4 -name "*keyword*" 2>/dev/null | head -20
    ```
 
-3. **索引 / 快速工具**：`locate <关键词>`（有就用，比 find 快几个数量级）、`fd <关键词>`、`rg --files | rg <关键词>`。
+3. **Indexes / fast tools**: `locate <keyword>` (use it if available, orders of magnitude faster than find), `fd <keyword>`, `rg --files | rg <keyword>`.
 
-4. **兜底全盘，必须带刹车**：
+4. **Fall back to a full-disk scan, always with brakes**:
 
    ```bash
    timeout 60 find / -maxdepth 6 \
      \( -path /proc -o -path /sys -o -path /dev -o -path /media -o -path /mnt \) -prune -o \
-     -name "*关键词*" -print 2>/dev/null | head -20
+     -name "*keyword*" -print 2>/dev/null | head -20
    ```
 
-   超时就停：不要重跑同一条，改为缩小关键词或调整 `-maxdepth`。
+   When it times out, stop: do not re-run the same command; narrow the keyword or adjust `-maxdepth` instead.
 
-## 反例（出现即视为失败信号，立刻停手换方法）
+## Anti-Examples (any of these is a failure signal — stop and change method)
 
-- 裸 `find /`：无 `-maxdepth`、无 `timeout`
-- `grep -r /`、`rg 关键词 /`：全盘文本搜索
-- `du -sh /`、`tar` / `rsync` 全盘遍历
-- 同一条搜索命令重跑第三次
+- Bare `find /`: no `-maxdepth`, no `timeout`
+- `grep -r /`, `rg <keyword> /`: full-disk text search
+- `du -sh /`, `tar` / `rsync` over the whole disk
+- Running the same search command a third time
 
-## 卡住时的判断
+## Judging a Stall
 
-命令超过 60s 无输出、进程状态 `D`，几乎一定是外部盘/网络盘遍历。不要等，终止后从第 1 步重来。
+If a command has produced nothing for over 60s and the process is in `D` state, it is almost certainly walking external or network drives. Don't wait: kill it and start again from step 1.
 
-## 找到之后
+## After Finding It
 
-把「实际路径」写回任务上下文或对应 skill/knowledge，下次同类任务直接从第 1 步的根目录开始，不再重复搜索。
+Write the **actual path** back into the task context or the relevant skill/knowledge, so the next task of the same kind starts from the root in step 1 instead of searching again.

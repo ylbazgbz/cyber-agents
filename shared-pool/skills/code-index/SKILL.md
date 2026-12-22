@@ -2,393 +2,393 @@
 name: code-index
 version: 1.3.1
 category: capability
-description: 给任意（大）项目在项目目录下建一份可维护的内容索引。主路径是 agent 先看项目摘要（brief）、自己把问题翻成 2~5 路探针（plan）一次查完，再把答案教进地图（teach）——任何功能/界面元素 ≤5 次工具调用落到文件与行。
+description: Builds a maintainable content index inside any (large) project, in the project's own directory. The main path: the Agent first reads the project digest (brief), turns the question into 2~5 probes itself (plan) and runs them in one go, then teaches the answer into the map (teach) — any feature or UI element lands on a file and line in ≤5 tool calls.
 ---
 
 # Code Index
 
-## 负责 / 不负责（Scope）
+## Scope
 
-**负责**：把「一句人话需求」映射到「文件 + 行 + 符号」，一次工具调用命中；索引落在项目自己的 `.codeindex/` 里（随仓库走、可 git 提交），支持增量维护。
+**Does**: map "one line of plain-language request" to "file + line + symbol" in a single tool call; the index lives in the project's own `.codeindex/` (travels with the repo, can be committed to git) and supports incremental maintenance.
 
-**不负责**：
+**Does not**:
 
-- 跨文件语义推理（"为什么这么设计""这个 bug 根因是什么"）→ 走 `diagnose` / `understanding` 类技能；
-- 验证改动是否正确 → 走 `verify` / 测试；
-- 替代编译器、类型检查、LSP 的精确跳转（它给的是**候选**，精度到文件+行，不做类型解析）。
+- cross-file semantic reasoning ("why is it designed this way", "what is the root cause of this bug") → use `diagnose` / `understanding` Skills;
+- verifying whether a change is correct → use `verify` / tests;
+- replace a compiler, type checker or LSP for exact jumps (it returns **candidates**, accurate to file+line, with no type resolution).
 
-判据：问句形如「X 在哪 / 要改 X 动哪些文件 / X 是谁调的」，用它；问句形如「X 为什么坏」，先定位再换技能。
+Test: if the question looks like "where is X / which files change to change X / who calls X", use it; if it looks like "why is X broken", locate first, then switch Skills.
 
-## 输入（Input）
+## Input
 
-| 类型 | 内容 | 说明 |
+| Kind | Content | Notes |
 |---|---|---|
-| Required | `--root <项目根>` 或 cwd 是项目根 | 有 `.git` 时按 `git ls-files` 走（自动尊重 `.gitignore`）；没有就按内置规则遍历 |
-| Required | 一句需求（中文/英文/混写都行） | 越像人话越好，`find "后台任务跑完怎么回调会话"` |
-| Optional | `--in 路径` / `--limit N` / `--json` / `--no-map` | 收敛范围、机器可读、跳过语义地图做归因 |
-| Optional（plan） | `--p <kind>:<值>` 多条 / `--q "<原问题>"` / `--ctx N` / `--file plan.json` | 探针列表、用来判罚与走地图、命中处上下文行数、JSON 批量 |
-| Derived | 语言、路由、i18n 文案表 | 从文件后缀、路径、locale 文件自动推断，不需要配置 |
+| Required | `--root <project root>`, or cwd is the project root | With `.git` it follows `git ls-files` (honours `.gitignore` automatically); without git it walks by built-in rules |
+| Required | One line of request (Chinese/English/mixed) | The more human it sounds the better, `find "how does a finished background job call back into the session"` |
+| Optional | `--in PATH` / `--limit N` / `--json` / `--no-map` | Narrow the scope, machine-readable output, skip the semantic map for attribution |
+| Optional (plan) | repeated `--p <kind>:<value>` / `--q "<original question>"` / `--ctx N` / `--file plan.json` | probe list, used for scoring penalties and map matching, context lines around hits, JSON batch |
+| Derived | language, routes, i18n copy table | Inferred automatically from file extensions, paths and locale files; no configuration needed |
 
-**索引覆盖**：30+ 语言扩展名（ts/tsx/js/mjs/py/go/rs/java/kt/swift/cs/rb/php/vue/astro/md…）；二进制与 `node_modules/dist/.git` 之类目录跳过。
+**Index coverage**: 30+ language extensions (ts/tsx/js/mjs/py/go/rs/java/kt/swift/cs/rb/php/vue/astro/md…); binaries and directories like `node_modules/dist/.git` are skipped.
 
-## 一次性接入（Process 0）
+## One-time setup (Process 0)
 
-> **路径约定**：下文 `<池根>` = 平台共享池根（注入里「元资产引用 → 位置」那行给的绝对路径，通常是
-> `<数据根>/shared-pool`）。池技能**没有副本在工作区**，所以一律用 `<池根>/skills/<name>/scripts/…`；
-> 写 `node skills/<name>/scripts/…` 是相对工作区解析的，必报 `MODULE_NOT_FOUND`（2026-11-12 实测）。
+> **Path convention**: `<pool-root>` below = the platform Shared Pool root (the absolute path given by the "meta-asset reference → location" line in your injection, usually
+> `<data-root>/shared-pool`). Pool Skills have **no copy in the workspace**, so always use `<pool-root>/skills/<name>/scripts/…`;
+> writing `node skills/<name>/scripts/…` resolves relative to the workspace and always ends in `MODULE_NOT_FOUND` (observed 2026-11-12).
 
 ```bash
-node <池根>/skills/code-index/scripts/code-index.mjs init --root <项目根>     # 幂等；702 文件约 1.7s
+node <pool-root>/skills/code-index/scripts/code-index.mjs init --root <project root>     # idempotent; ~1.7s for 702 files
 ```
 
-`init` 顺手做两件事：建索引；把「先查索引 + 没命中就 teach」这段规矩写进仓库里的 `AGENTS.md`（有 `CLAUDE.md` / `.github/copilot-instructions.md` 时同步写），标记块可重复刷新，`--no-hook` 关掉、`hook --check` 校验。**这一步决定「agent 知不知道有这个索引」**：不写进工程，只有读过本技能的 agent 会用。
+`init` does two things at once: builds the index, and writes the rule "check the index first + teach when it misses" into the repo's `AGENTS.md` (also into `CLAUDE.md` / `.github/copilot-instructions.md` when present). The marker block can be refreshed repeatedly; `--no-hook` turns it off and `hook --check` verifies it. **This step decides whether the Agent knows the index exists**: if it isn't written into the project, only Agents that have read this Skill will use it.
 
-产物：
+Outputs:
 
 ```
-<项目>/.codeindex/
-  files.json  post.json  graph.json   # 机器部分，可随时重建（默认被 .gitignore 忽略）
-  map.md        # 人/AI 积累的「需求 → 文件」，**要提交**
-  aliases.json  # 项目黑话 → 英文标识符，**要提交**
+<project>/.codeindex/
+  files.json  post.json  graph.json   # machine part, rebuildable at any time (ignored by .gitignore by default)
+  map.md        # human/AI-curated "request → file", **commit it**
+  aliases.json  # project slang → English identifiers, **commit it**
 ```
 
-`.codeindex/.gitignore` 已生成：只放行 `map.md` / `aliases.json`，其余不入库（避免每次 commit 换几 MB 二进制）。
+`.codeindex/.gitignore` is generated: it lets in only `map.md` / `aliases.json`; everything else stays out of git (so each commit doesn't churn megabytes of binary).
 
-## 闭环：越用越快（核心）
+## The loop: faster the more you use it (core)
 
-三件事合起来才是"越用越快"，少一件就退化成一次性 grep 替代品：
+All three together are what "faster the more you use it" means; drop one and it degrades into a one-off grep substitute:
 
-| 环节 | 谁做 | 怎么保证 |
+| Stage | Who | How it is guaranteed |
 |---|---|---|
-| 用 | agent | 定位第一动作是 `brief` → `plan`（自己的探针），命中就停下读那几行，不先全仓搜 |
-| 新 | 机器 | `brief`/`plan`/`find`/`explain`/`impact` 之前自动增量同步（mtime+size 比对），**不用人工 `sync`**；删文件也自动摘 |
-| 准 | agent 一行 | 没命中/答错 → `teach "<你怎么问的>" <文件>[:行] "说明"`：写进 `map.md` 并**当场复测排名**，下次同一问法直接置顶 |
+| Use | Agent | The first move of a lookup is `brief` → `plan` (its own probes); on a hit, stop and read those lines instead of grepping the whole repo first |
+| Fresh | machine | Automatic incremental sync before `brief`/`plan`/`find`/`explain`/`impact` (mtime+size comparison), **no manual `sync`**; deleted files are dropped automatically too |
+| Accurate | Agent, one line | Miss or wrong answer → `teach "<how you asked>" <file>[:line] "note"`: writes into `map.md` and **re-ranks on the spot**; the same question goes straight to the top next time |
 
-`teach` 的两个要点：
+Two keys to `teach`:
 
-- 键是**你会怎么问**（"点一下弹出来的那个设置浮层"），不是文件描述；同一句重复 teach 是"改主意"，覆盖旧行；
-- 只有 `.codeindex/map.md` 和 `aliases.json` 需要进 git —— 它们是唯一"用一次就更准一次"的部分，机器部分随时可重建。
+- The key is **how you would ask** ("that settings popover that pops up on click"), not a description of the file; teaching the same phrase again means "changed my mind" and overwrites the old row;
+- Only `.codeindex/map.md` and `aliases.json` need to go into git — they are the only part that "gets sharper every time you use it"; the machine part is rebuildable at any time.
 
-**确实会变快的是**：命中率与步数。平台仓库实测 21 条真实问句：冷启动 20/21 在前三，教 1 行 → 21/21（`regress.mjs --learn` 可复跑）；同一批问题改用 `plan` 后第 1 名命中从 4/10 提到 8/10。省下的是模型往返（≈8s/次）与读文件那一步（`--ctx`），不是那 0.2s 的查询。
+**What really does get faster**: hit rate and step count. Measured on the platform repo with 21 real questions: cold start 20/21 in the top three, teach 1 line → 21/21 (reproducible with `regress.mjs --learn`); on the same questions with `plan`, #1 hits went from 4/10 to 8/10. What you save is model round trips (≈8s each) and the file-reading step (`--ctx`), not the 0.2s query.
 
-**不会变快的是**：单次 `plan`/`find` 的延迟（~150–300ms，含进程启动，基本恒定）。它随规模线性变化，不随使用次数变化；指望它"越用越快"到毫秒级是错的方向。
+**What does not get faster**: the latency of a single `plan`/`find` (~150–300ms, including process start, essentially constant). It scales linearly with repo size, not with how often you use it; expecting it to get "faster with use" down to milliseconds is the wrong direction.
 
-## 主路径：agent 决定怎么查（brief → plan → teach）
+## Main path: the Agent decides how to search (brief → plan → teach)
 
-纯词汇检索的天花板很硬：问句说「打包导出」，代码里叫 `exportAgent`，词面零交集，`find` 只能给一堆弱候选。
-缺的不是词表而是**翻译**：只有模型知道「打包导出」= `export` + `zip` + `transfer`。
-所以主路径把翻译交给 agent、把检索交给索引——这也是本技能区别于 grep 的地方。
+Pure lexical retrieval has a hard ceiling: the question says "package and export", the code calls it `exportAgent`, zero overlap on the surface, so `find` can only offer a pile of weak candidates.
+What is missing is not a word list but **translation**: only the model knows "package and export" = `export` + `zip` + `transfer`.
+That is why the main path hands translation to the Agent and retrieval to the index — which is also what sets this Skill apart from grep.
 
-| 步 | 谁做 | 命令 | 耗时 |
+| Step | Who | Command | Cost |
 |---|---|---|---|
-| 1 | agent 看摘要 | `brief --q "<问题>"` | 0.1s · 2~4KB |
-| 2 | agent 写 2~5 路探针，一条命令并行执行 | `plan --q "<问题>" --p sym:… --p path:… --p word:… --ctx 3` | 0.1~0.3s |
-| 3 | 读命中行/上下文，确认后教一行 | `teach "<问法>" <文件>:<行> "说明"` | 0.05s |
+| 1 | Agent reads the digest | `brief --q "<question>"` | 0.1s · 2~4KB |
+| 2 | Agent writes 2~5 probes; one command runs them in parallel | `plan --q "<question>" --p sym:… --p path:… --p word:… --ctx 3` | 0.1~0.3s |
+| 3 | read the hit line/context, teach one line once confirmed | `teach "<how you asked>" <file>:<line> "note"` | 0.05s |
 
-**预算：一次定位 ≤5 次工具调用**（1 brief + ≤3 plan + 1 read）。第 3 次 plan 还不中，就 `brief --in <目录>` 收窄或**换探针种类**，不要加同类探针试运气。
+**Budget: ≤5 tool calls per lookup** (1 brief + ≤3 plan + 1 read). If the 3rd plan still misses, narrow with `brief --in <dir>` or **switch probe kind**; don't add more probes of the same kind and hope.
 
-### 探针：把问题拆成「索引查得到的线索」
+### Probes: break the question into "clues the index can find"
 
-| kind | 什么时候用 | 例子 | 权重 |
+| kind | When to use | Example | Weight |
 |---|---|---|---|
-| `pin` | 已经知道大概在哪个文件（最省一步） | `pin:common/server/restart.ts:88` | 6 |
-| `sym` | 猜得到函数/类/方法名 | `sym:retitleAgent` | 3 |
-| `ident` | 记得确切字面量（带标点也行，按词边界） | `ident:session-search` | 2 |
-| `regex` | 记得命名规律但记不准全名 | `regex:(notify|resume)\w*Session` | 1.8 |
-| `path` | 只知道模块/目录 | `path:engine/job` | 1.5 |
-| `word` | 纯人话/中文（i18n 文案反查自动生效） | `word:后台任务 跑完 回调 会话` | 1.2 |
-| `route` | 问接口/端点 | `route:sessions` | 2.2 |
-| `map` | 自动加：问句命中 `map.md` 里已确认的答案 | — | 3.5 |
+| `pin` | You already know roughly which file (cheapest step) | `pin:common/server/restart.ts:88` | 6 |
+| `sym` | You can guess the function/class/method name | `sym:retitleAgent` | 3 |
+| `ident` | You remember an exact literal (punctuation is fine, matches on word boundaries) | `ident:session-search` | 2 |
+| `regex` | You remember the naming pattern but not the full name | `regex:(notify|resume)\w*Session` | 1.8 |
+| `path` | You only know the module/directory | `path:engine/job` | 1.5 |
+| `word` | Plain words / Chinese (i18n copy reverse lookup applies automatically) | `word:background job finished callback session` | 1.2 |
+| `route` | Asking about an API/endpoint | `route:sessions` | 2.2 |
+| `map` | Added automatically: the question hit a confirmed answer in `map.md` | — | 3.5 |
 
-合并规则：每路内部归一化 → 按权重相加 → 再乘**探针覆盖数**（多路都指向同一文件 > 单路最高分）；测试/文档/配置按问句类型降权。
-一条 `plan` 等于并行做 5 次 grep，但只花一次往返。
+Merge rules: normalize within each probe → sum by weight → multiply by **probe coverage** (several probes pointing at the same file > one probe's top score); tests/docs/config are down-weighted according to the question type.
+One `plan` equals 5 greps run in parallel, but costs a single round trip.
 
-### 怎么选探针（agent 的判断步骤）
+### Choosing probes (the Agent's decision steps)
 
-1. 问题里有英文标识符/驼峰 → 直接 `sym` + `ident`（最准）；中文黑话先想它在代码里叫什么（「派活」→ `dispatch`/`peer`/`delegate`）。
-2. 界面元素 → `word` 用界面上的字（i18n 会把它翻成 key 和英文文案），再补一路 `ident` 猜 class 名（`session-search`）。
-3. 知道模块不知道文件 → `path:<目录>` + `word:<功能词>`，两路交叉。
-4. 问接口 → `route:<路径片段>`，或 `path:server/routes`。
-5. 已经 `ls`/`rg` 出文件名 → `pin:<文件>:<行>` 定行，别再猜。
-6. 第一步不知道从哪下手 → `brief --q` 看「地图命中」和「目录簇」，先拿结构线索。
+1. The question contains an English identifier/camelCase → go straight to `sym` + `ident` (most precise); for Chinese slang first think what it is called in the code ("hand out work" → `dispatch`/`peer`/`delegate`).
+2. UI element → use the on-screen words for `word` (i18n turns them into a key and English copy), then add an `ident` probe guessing the class name (`session-search`).
+3. You know the module but not the file → `path:<dir>` + `word:<feature word>`, cross the two.
+4. Asking about an API → `route:<path fragment>`, or `path:server/routes`.
+5. You already got a filename from `ls`/`rg` → `pin:<file>:<line>` to pin the line; stop guessing.
+6. First step and no idea where to start → `brief --q` to see "map hits" and "directory clusters" and get structural clues first.
 
-### 输出长什么样
+### What the output looks like
 
 ```
-$ node <池根>/skills/code-index/scripts/code-index.mjs plan --q "继承出来的 agent 名字在哪里改" \
-    --p sym:retitle --p ident:retitleAgentMarkdown --p path:engine/agent --p word:名字 改名 --ctx 2
-q: 继承出来的 agent 名字在哪里改   5 探针 · 706 文件 · 143ms
-探针: sym「retitle」→1文件 · ident「retitleAgentMarkdown」→5文件 · path「engine/agent」→250文件 · word「名字 改名」→201文件
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs plan --q "where is the inherited agent's name changed" \
+    --p sym:retitle --p ident:retitleAgentMarkdown --p path:engine/agent --p word:name rename --ctx 2
+q: where is the inherited agent's name changed   5 probes · 706 files · 143ms
+probes: sym「retitle」→1 file(s) · ident「retitleAgentMarkdown」→5 file(s) · path「engine/agent」→250 file(s) · word「name rename」→201 file(s)
 1. common/engine/agent/repository.ts:503  retitleAgentMarkdown  [12.79]  sym:sym~ ident:def word:word
       502:  */
    >  503: export function retitleAgentMarkdown(content: string, name: string): string {
       504:   const sourceTitle = /^# (.+)$/m.exec(content)?.[1]?.trim();
 ```
 
-- 每条命中带「哪几路探针打中」（`sym:sym~` = 符号前缀命中，`ident:def` = 字面量在定义行）；
-- `--ctx N` 直接把命中处上下 N 行打印出来，省掉一次读文件；
-- 探针那行给每路的命中文件数，用来判断「是哪一路没起作用」。
+- Each hit shows which probes hit it (`sym:sym~` = symbol prefix hit, `ident:def` = literal on a definition line);
+- `--ctx N` prints N lines above and below the hit directly, saving one file read;
+- The probes line gives the hit file count for each probe, to tell "which probe did nothing".
 
-### 批量/脚本形式
+### Batch/script form
 
-`plan` 也接受 JSON（`--file plan.json` 或 `--file -` 从 stdin），便于一次写好一组问题：
+`plan` also accepts JSON (`--file plan.json` or `--file -` from stdin), handy for writing a batch of questions at once:
 
 ```json
-{ "q": "升级时哪些文件会被覆盖", "ctx": 2, "limit": 8,
-  "probes": [{"kind":"sym","v":"isUpstreamCommit"},{"kind":"word","v":"升级 覆盖 保留"},{"kind":"path","v":"engine/agent","w":1}] }
+{ "q": "which files get overwritten on upgrade", "ctx": 2, "limit": 8,
+  "probes": [{"kind":"sym","v":"isUpstreamCommit"},{"kind":"word","v":"upgrade overwrite keep"},{"kind":"path","v":"engine/agent","w":1}] }
 ```
 
-## 兜底路径：`find`（无模型 / 脚本 / CI 环境）
+## Fallback path: `find` (no model / scripts / CI)
 
-下面这套是**没有 agent 参与**时的单命令路径：一句人话直接查，命中率不如 plan（实测见「评估标准」），但零判断、可脚本化。
+This is the single-command path when **no Agent is involved**: query straight from plain words; the hit rate is lower than plan (measurements in "Evaluation"), but it makes no decisions and scripts easily.
 
-## 日常循环（Process 1）
+## Daily loop (Process 1)
 
-**第 1 步 · 问一次**
+**Step 1 · Ask once**
 
 ```bash
-node <池根>/skills/code-index/scripts/code-index.mjs find "会话搜索框" --root <项目根>
+node <pool-root>/skills/code-index/scripts/code-index.mjs find "session search box" --root <project root>
 ```
 
-输出 `文件:行 [分数] 符号` + 命中行原文 + 下一步建议（`explain` / `impact`）。默认 6 条，命中即停。
+Prints `file:line [score] symbol` + the raw hit line + next-step suggestions (`explain` / `impact`). 6 results by default; stop on a hit.
 
-**第 2 步 · 读命中行，不对再收敛**
+**Step 2 · Read the hit line; if it's wrong, narrow**
 
 ```bash
-find "任务日志" --in common/engine/job     # 已知大概范围
-find "重启" --limit 10 --json              # 机器读，自己排序
+find "job log" --in common/engine/job     # rough scope already known
+find "restart" --limit 10 --json          # machine-readable, sort it yourself
 ```
 
-**第 3 步 · 教会它（不中或答案不对时，只加一行）**
+**Step 3 · Teach it (when it misses or the answer is wrong, add just one line)**
 
 ```bash
-node <池根>/skills/code-index/scripts/code-index.mjs teach "后台任务跑完怎么回调会话" common/engine/job/waiter.ts "轮询进程结束→拼通知→回调"
-node <池根>/skills/code-index/scripts/code-index.mjs teach "会话搜索框" common/ui/src/app.tsx:1355 "侧栏搜索框"   # 带 :行 就钉到这一行
-node <池根>/skills/code-index/scripts/code-index.mjs alias-add "派活" "dispatch,peer,delegate,task"    # 领域黑话（代码里根本没有这个词）时才需要
+node <pool-root>/skills/code-index/scripts/code-index.mjs teach "how does a finished background job call back into the session" common/engine/job/waiter.ts "poll process exit→build notification→callback"
+node <pool-root>/skills/code-index/scripts/code-index.mjs teach "session search box" common/ui/src/app.tsx:1355 "sidebar search box"   # with :line it pins to that exact line
+node <pool-root>/skills/code-index/scripts/code-index.mjs alias-add "hand out work" "dispatch,peer,delegate,task"    # only needed for domain slang (a word the code doesn't use at all)
 ```
 
-`teach` 的键是**你会怎么问**，不是文件描述；同一句重复 teach 是"改主意"，会覆盖旧行而不是堆两行；写完当场复测排名，不理想它会直说。带 map 命中直接顶到最前（+45 分），所以 3~5 行就把最常问的几件事锁死。`map-add` 还在（只写不复测，脚本里批量补行时用）。
+The key of `teach` is **how you would ask**, not a description of the file; teaching the same phrase again means "changed my mind", and it overwrites the old row instead of stacking two; it re-ranks on the spot and says so plainly when the result is poor. A map hit jumps straight to the top (+45 points), so 3~5 rows lock in the things you ask about most. `map-add` still exists (writes without re-ranking, for batch backfilling in scripts).
 
-**第 4 步 · 复测**
+**Step 4 · Re-check**
 
 ```bash
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/<项目>.json --top 3   # 现在的命中率
-node <池根>/skills/code-index/scripts/regress.mjs --learn                             # 验证「教一行就变准」的闭环
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/<project>.json --top 3   # current hit rate
+node <pool-root>/skills/code-index/scripts/regress.mjs --learn                             # verifies the "teach one line, get accurate" loop
 ```
 
-## 其余命令（按需，不是流程的一部分）
+## Other commands (on demand, not part of the flow)
 
-| 命令 | 用途 |
+| Command | Purpose |
 |---|---|
-| `brief [--q "问题"] [--in 目录] [--depth 2]` | **主路径第 1 步**：项目摘要（目录簇/高频标识符/路由/地图已确认答案），2~4KB、0.1s |
-| `plan --q … --p <kind>:<值> … [--ctx N] [--file plan.json]` | **主路径第 2 步**：多路探针一次执行并合并排名（也可 `--file -` 走 stdin JSON） |
-| `explain <符号\|文件>` | 定义位置 + 谁引用它 + 它引用了谁 + 近期 git 提交 |
-| `impact <文件\|符号>` | 改这里波及哪些文件，按跳数分组，列出该先跑哪些测试 |
-| `routes [子串]` | 路由/端点表（方法 + 路径 + 定义处），问"接口在哪"时直接查 |
-| `probe <文件> [行]` | 看某块实际进了索引的词与权重——命中异常时用它定位是抽取问题还是排序问题 |
-| `teach "<问法>" <文件>[:行] ["说明"]` | **教一行**：写 `map.md` 并立刻复测排名（越用越准的入口，等价于 `map-add` + 验证） |
-| `hook [--file F] [--check]` | 把「先查索引」的规矩写进 `AGENTS.md`/`CLAUDE.md`（幂等，只改标记块）；`--check` 供 CI |
-| `stats` | `doctor` + 用法统计：问过哪些、哪些重复问仍不中、该教哪几条 |
-| `doctor` | 规模/体积/新鲜度/无符号文件/语言分布体检 |
-| `check` | 同 `doctor`，但索引过期时退出码 1（CI 或 git hook 用） |
-| `sync` / `build [--full]` | 手动增量/全量重建（`find` 前会自动增量同步） |
+| `brief [--q "question"] [--in DIR] [--depth 2]` | **main path step 1**: project digest (directory clusters/high-frequency identifiers/routes/confirmed map answers), 2~4KB, 0.1s |
+| `plan --q … --p <kind>:<value> … [--ctx N] [--file plan.json]` | **main path step 2**: run several probes at once and merge the ranking (also `--file -` for JSON from stdin) |
+| `explain <symbol\|file>` | Definition location + who references it + what it references + recent git commits |
+| `impact <file\|symbol>` | Which files changing this affects, grouped by hop count, listing which tests to run first |
+| `routes [substring]` | Route/endpoint table (method + path + definition site); query it directly for "where is the API" |
+| `probe <file> [line]` | Show the tokens and weights a chunk actually indexed — use it when hits look wrong, to tell extraction from ranking |
+| `teach "<how you asked>" <file>[:line] ["note"]` | **Teach one line**: writes `map.md` and re-ranks immediately (the "gets sharper with use" entry point; equals `map-add` + verification) |
+| `hook [--file F] [--check]` | Writes the "check the index first" rule into `AGENTS.md`/`CLAUDE.md` (idempotent, only edits the marker block); `--check` for CI |
+| `stats` | `doctor` + usage stats: what was asked, which repeats still miss, which lines to teach |
+| `doctor` | Size/storage/freshness/files without symbols/language distribution checkup |
+| `check` | Same as `doctor`, but exits 1 when the index is stale (for CI or git hooks) |
+| `sync` / `build [--full]` | Manual incremental/full rebuild (`find` syncs incrementally before it runs) |
 
-## 输出（Output）
+## Output
 
-`plan` 的人类可读输出：`q: … 5 探针 · 706 文件 · 143ms` + 探针命中统计 → 每条 `文件:行 符号 [分数] 探针证据` → 命中行（`--ctx` 时是上下文块）→ `next:` 建议（教一行 / 加哪一路探针）。
+`plan`'s human-readable output: `q: … 5 probes · 706 files · 143ms` + per-probe hit stats → each hit as `file:line symbol [score] probe evidence` → the hit line (a context block with `--ctx`) → `next:` suggestion (teach a line / add which probe).
 
-`find` 的人类可读输出，固定三行结构：
+`find`'s human-readable output, a fixed three-line structure:
 
 ```
-q: 定时任务在哪创建   702 文件 / 5958 块 · 158ms
+q: where are scheduled tasks created   702 files / 5958 chunks · 158ms
 1. common/ui/src/views/schedules.tsx:14  [152.2]  path~schedule path~schedules sym~schedule
    101: * Per-Agent scheduled tasks. The page owns its data (like `Overview`) …
-next: 读上面命中行 → 需要全局关系时 explain <文件> / impact <文件>
+next: read the hit line above → for global relations use explain <file> / impact <file>
 ```
 
-- 行首 `文件:行` —— 直接跳转的落点；`[分数]` 只在排序可疑时看（跨文件比较才有意义）；
-- `why` —— 分数来自哪类证据（`path~` 路径 / `sym=` 符号 / `route` 路由 / `map「」` 地图），命中不对时据此判断是缺词还是缺地图；
-- `--json` 输出 `{ query, files, chunks, ms, top: [{ p, at, sym, score, why, lines }] }`，给脚本/其他 agent 用。
+- Leading `file:line` — the jump target; only look at `[score]` when the ranking looks suspicious (it is only meaningful between files);
+- `why` — what kind of evidence produced the score (`path~` path / `sym=` symbol / `route` route / `map「」` map); when a hit is wrong this tells you whether you lack words or a map row;
+- `--json` outputs `{ query, files, chunks, ms, top: [{ p, at, sym, score, why, lines }] }` for scripts/other Agents.
 
-退出码：`0` 有候选 / `2` 无候选 / `3` 没建索引 / `64` 用法错误。
+Exit codes: `0` candidates / `2` no candidates / `3` no index / `64` usage error.
 
-## 示例（Examples）
+## Examples
 
-**例 1 · 一次命中（口语问句）**
+**Example 1 · One-shot hit (colloquial question)**
 
 ```
-$ node <池根>/skills/code-index/scripts/code-index.mjs find "定时任务在哪创建"
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs find "where are scheduled tasks created"
 1. common/ui/src/views/schedules.tsx:14  [152.2]  path~schedule sym~schedule
 2. common/engine/schedule/scheduler.ts:7 [149.5]  path~schedule path~scheduler sym~schedule
 ```
 
-两层答案一起给：界面页在前、引擎在后，读一眼就知道该动哪层。
+Both layers come back together: UI page first, engine second; one glance tells you which layer to touch.
 
-**例 2 · 不中 → 教一行 → 钉到行**
+**Example 2 · Miss → teach one line → pin to the line**
 
 ```
-$ node <池根>/skills/code-index/scripts/code-index.mjs find "会话搜索框"          # 冷启动：只在第 3 名，而且行不对
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs find "session search box"          # cold start: only #3, and the line is wrong
 3. common/ui/src/app.tsx:74  [38.4]  sym~session
-$ node <池根>/skills/code-index/scripts/code-index.mjs teach "会话搜索框" common/ui/src/app.tsx:1355 "侧栏搜索框"
-已记一行：会话搜索框 → common/ui/src/app.tsx:1355
-复测：第 1 名 common/ui/src/app.tsx:1355 · 96ms —— 下次同一问法直接命中
-$ node <池根>/skills/code-index/scripts/code-index.mjs find "会话搜索框"
-1. common/ui/src/app.tsx:1355  [83.4]  map「会话搜索框」
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs teach "session search box" common/ui/src/app.tsx:1355 "sidebar search box"
+Recorded a map row: session search box → common/ui/src/app.tsx:1355
+Re-ranked: #1 common/ui/src/app.tsx:1355 · 96ms — the same question hits directly next time
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs find "session search box"
+1. common/ui/src/app.tsx:1355  [83.4]  map「session search box」
    1355: <div className="session-search">
 ```
 
-`teach` 支持 `路径:行`：钉住之后每次都直接给这一行，不用再翻 3000 行的组件；复测不理想它会直说（补 `alias-add` 或换问法），不会让你以为教成功了。
+`teach` accepts `path:line`: once pinned it always returns that line, no more scrolling through a 3000-line component; if the re-rank is poor it says so (add `alias-add` or rephrase), never letting you think the teach worked.
 
-**例 3 · 问的是影响面，不是位置**
+**Example 3 · The question is about impact, not location**
 
 ```
-$ node <池根>/skills/code-index/scripts/code-index.mjs impact common/server/restart.ts
-起点: common/server/restart.ts
-波及 1 跳 (4) · 测试 1: common/server/http.ts common/server/main.ts ...
-建议先跑: common/tests/restart.test.ts ...
+$ node <pool-root>/skills/code-index/scripts/code-index.mjs impact common/server/restart.ts
+start: common/server/restart.ts
+affects 1 hop (4) · tests 1: common/server/http.ts common/server/main.ts ...
+run first: common/tests/restart.test.ts ...
 ```
 
-## 判断规则（Decision）
+## Decision rules
 
-**IF 这是第一次碰这个项目** → `brief --q "<问题>"`：看目录簇、高频标识符、地图里有没有现成答案（0.1s，一条命令）。
+**IF this is the first time on this project** → `brief --q "<question>"`: look at directory clusters, high-frequency identifiers, and whether the map already has an answer (0.1s, one command).
 
-**IF 问题里有可翻译的线索**（英文概念、模块名、界面文案、接口路径） → `plan` 一次带 2~5 路探针，`--ctx 3` 连上下文一起拿；命中就停在那一行，别再加调用。
+**IF the question has translatable clues** (English concepts, module names, UI copy, API paths) → one `plan` with 2~5 probes, `--ctx 3` to pull the context along; on a hit stop at that line and add no more calls.
 
-**IF 命中且行内容对得上** → 直接读文件开工，顺手 `teach` 一行（成本 1 次调用，收益是下次 1 步命中）。
+**IF it hit and the line content matches** → read the file and get to work, and `teach` a line along the way (costs 1 call, buys a 1-step hit next time).
 
-**ELSE IF 命中在同类目录但不精确**（如 `router.ts` vs `app.ts`） → 用 `--in <目录>` 再看一轮，别急着改词。
+**ELSE IF the hit is in the right kind of directory but imprecise** (e.g. `router.ts` vs `app.ts`) → look again with `--in <dir>`; don't rush to change the words.
 
-**ELSE IF 一条都不沾** → 按顺序排查，不要重复问同一个词：
+**ELSE IF nothing is even close** → check in this order, and don't retry the same word:
 
-1. `doctor`：索引是否过期/文件抽不出符号（`无符号抽取` 列表）→ 过期就 `sync`；
-2. `probe <文件> <行>`：目标位置真有内容却搜不到 → 抽取/分词问题（bug，记下来）；
-3. `alias-add`：命中了但明显是"近义词没翻译"（派活/改名/装配这类黑话）；
-4. `map-add`：词都对、证据也都在，但排序把答案挤下去了（**这是最常见的情况，一行地图立刻解决**）。
+1. `doctor`: is the index stale / can the file not yield symbols (the `no symbols` list) → `sync` if stale;
+2. `probe <file> <line>`: the target line has content but search cannot find it → extraction/tokenization problem (a bug, write it down);
+3. `alias-add`: it hits, but clearly "a synonym was not translated" (slang like hand-out-work / rename / assemble);
+4. `map-add`: the words and evidence are all there, but ranking pushed the answer down (**this is the most common case — one map row fixes it immediately**).
 
-**ELSE** → 换 `rg` 兜底（`rg -l "关键词" | head`），找到后再 `map-add`，让下一次回到 1 次调用。
+**ELSE** → fall back to `rg` (`rg -l "keyword" | head`), then `map-add` so the next time costs 1 call again.
 
-**IF 问题是"这行代码谁在用/改了会炸哪"** → 不用 `find`，直接 `explain` / `impact`。
+**IF the question is "who uses this line / what breaks if I change it"** → don't use `find`; go straight to `explain` / `impact`.
 
-## 规则（Rules）
+## Rules
 
 **Hard**
 
-- 索引放**项目目录内** `<项目>/.codeindex/`，不写用户主目录、不写 `/tmp`（否则换机器/换 agent 就丢）。
-- 只依赖 Node 标准库（可选 `git`/`rg`）；不装 npm 包、不调外部服务、不需要向量库。
-- 不把机器索引提交进 git；`map.md` / `aliases.json` 必须提交。
-- `map-add` 的答案必须是**人确认过**的文件（自己没验证过的映射不准写，否则地图会污染排序）。
-- 单次 `find` 只用一次工具调用；不要 `find` 完再 `grep` 同一件事。
+- Keep the index **inside the project directory**, `<project>/.codeindex/`; don't write to the user's home directory or `/tmp` (otherwise it is lost when you change machines or Agents).
+- Depend only on the Node standard library (optional `git`/`rg`); no npm packages, no external services, no vector store.
+- Do not commit the machine index to git; `map.md` / `aliases.json` must be committed.
+- Answers added with `map-add` must be files **a human has confirmed** (don't record mappings you haven't verified, or the map pollutes the ranking).
+- A single `find` uses one tool call; don't `find` and then `grep` for the same thing.
 
 **Soft**
 
-- 问句用真实说法（"XX 在哪""要改 XX"），别堆关键词——中文 bigram + 词典 + 文案反查就是为口语准备的。
-- 中文项目先确认有没有 i18n locale 文件：有的话「中文提问 → key → 用 key 的组件」这条链自动生效，问 UI 类问题命中率明显更高。
-- 大仓（>5000 文件）首次建索引变慢时用 `--root <子目录>` 分区索引，或加 `.codeignore`。
+- Phrase questions the way you really talk ("where is XX", "I need to change XX"); don't pile up keywords — Chinese bigrams + the dictionary + copy reverse lookup are built for colloquial speech.
+- In a Chinese project, first check whether i18n locale files exist: if so, the chain "Chinese question → key → component that uses the key" works automatically, and UI questions hit noticeably better.
+- When the first index build of a big repo (>5000 files) is slow, partition it with `--root <subdir>`, or add `.codeignore`.
 
-## 评估标准（Evaluation）
+## Evaluation
 
-`scripts/regress.mjs` 把「人会怎么问」跑成命中率，判据是 **前 3 名内命中**（=「3 步内找到」）：
-
-```bash
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/cyber-agents.json --top 3          # 带语义地图
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/cyber-agents.json --top 3 --no-map # 冷启动（归因用）
-```
-
-cyber-agents 实测（706 文件 / 6699 块），**同一批 10 条问句**、都关掉地图（冷启动）：
+`scripts/regress.mjs` turns "how a human would ask" into a hit rate; the criterion is **a hit within the top 3** (= "found within 3 steps"):
 
 ```bash
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/plan-cyber-agents.json --top 3 --no-map  # 主路径（agent 写探针）
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/cyber-agents.json --top 3 --no-map        # 兜底路径（纯词汇）
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/cyber-agents.json --top 3          # with the semantic map
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/cyber-agents.json --top 3 --no-map # cold start (for attribution)
 ```
 
-| 场景 | 第 1 名 | 前 3 | 前 5 |
+Measured on Cyber Agents (706 files / 6699 chunks), **the same 10 questions**, map turned off (cold start) in both cases:
+
+```bash
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/plan-cyber-agents.json --top 3 --no-map  # main path (Agent writes probes)
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/cyber-agents.json --top 3 --no-map        # fallback path (pure lexical)
+```
+
+| Scenario | #1 | top 3 | top 5 |
 |---|---|---|---|
-| **plan**（10 条问句 + agent 自己写的探针，冷启动） | 8/10 | **10/10** | 10/10 |
-| find（同 10 条问句，冷启动） | 4/10 | 8/10 | 8/10 |
-| find（21 条真实问句，冷启动） | 11/21 | 20/21 | 21/21 |
-| find（21 条，教过 6 行地图） | 15/21 | 21/21 | 21/21 |
-| find（9 条多语言 fixture：Java/C#/Kotlin/Go/C/Python，冷启动） | 4/9 | 9/9 | 9/9 |
+| **plan** (10 questions + probes written by the Agent, cold start) | 8/10 | **10/10** | 10/10 |
+| find (same 10 questions, cold start) | 4/10 | 8/10 | 8/10 |
+| find (21 real questions, cold start) | 11/21 | 20/21 | 21/21 |
+| find (21 questions, 6 map rows taught) | 15/21 | 21/21 | 21/21 |
+| find (9 multi-language fixtures: Java/C#/Kotlin/Go/C/Python, cold start) | 4/9 | 9/9 | 9/9 |
 
-**结论**：把「人话 → 代码词」这一步交给模型，前 3 名命中从 8/10 变成 10/10、第 1 名从 4/10 变成 8/10；
-省下的是**往返次数**（一次 plan 抵 5 次 grep，且 `--ctx` 把读文件也并进去），不是单次查询的 0.2s。
+**Conclusion**: handing the "plain words → code words" step to the model moves top-3 hits from 8/10 to 10/10 and #1 hits from 4/10 to 8/10;
+what it saves is **round trips** (one plan replaces 5 greps, and `--ctx` folds the file read in too), not the 0.2s of a single query.
 
-耗时：`plan` 单次 0.15~0.3s（含 3~5 路探针 + 进程启动）；`brief` 约 0.1s；全量建索引 1.7s，增量按 mtime+size 只重算改动文件。
+Timing: one `plan` takes 0.15~0.3s (3~5 probes + process start); `brief` about 0.1s; a full index build 1.7s, incremental sync recomputes only changed files by mtime+size.
 
-**达标线**：常用问句（团队反复问的那 20~30 件）在前 3 名内命中；达不到就是地图还没教够，不是继续调分数。
+**Pass line**: common questions (the 20~30 things the team asks over and over) hit within the top 3; if they don't, the map has not been taught enough — don't keep tuning scores.
 
-多语言方法级用例（`cases/multilang.json`，Java/C#/Kotlin/Go/C/Python 各一份小 fixture）：
-
-```bash
-node <池根>/skills/code-index/scripts/code-index.mjs init --root <池根>/skills/code-index/cases/fixture-multilang   # 首次
-node <池根>/skills/code-index/scripts/regress.mjs --cases <池根>/skills/code-index/cases/multilang.json --top 3 --no-map
-```
-
-`cases/fixture-multilang/` 只是测试夹具，**不随模板/发行包发布**（那是测试数据的产物，不是能力）：跑这条用例前自己造一份小 fixture，或从技能源取。
-
-实测 9/9 前 3 名，且命中符号是**方法名**（`CheckStock` / `refund_order`），不是文件头。
-
-## 闭环验收（越用越准要能被验证）
+Multi-language method-level cases (`cases/multilang.json`, one small fixture each in Java/C#/Kotlin/Go/C/Python):
 
 ```bash
-node <池根>/skills/code-index/scripts/regress.mjs --learn            # 冷启动(不用地图) → 自动 teach 失败项 → 再跑一遍
-# 输出：教了 N 行，冷启动 x/n 前3 → 教后 y/n 前3，地图跑完自动恢复（不留污染）
+node <pool-root>/skills/code-index/scripts/code-index.mjs init --root <pool-root>/skills/code-index/cases/fixture-multilang   # first time
+node <pool-root>/skills/code-index/scripts/regress.mjs --cases <pool-root>/skills/code-index/cases/multilang.json --top 3 --no-map
 ```
 
-判据：`y = n`（失败项全部收回前 3）才算闭环成立；`teach` 后仍不在前三 → 是问法和代码用词差太远，该补 `alias-add` 或改写问法，不是继续 teach。
+`cases/fixture-multilang/` is only a test fixture and **does not ship with templates/release packages** (it is test data output, not capability): build a small fixture yourself before running this case, or take it from the Skill source.
 
-## 通用性（Generality）
+Measured 9/9 in the top 3, with the hit symbol being a **method name** (`CheckStock` / `refund_order`), not a file header.
 
-不假设语言、不假设项目结构、不假设有 git。硬依赖只有：文件系统 + Node ≥18（GBK/Big5 解码用 `TextDecoder`，官方 Node 包自带完整 ICU）。
+## Loop acceptance (sharper-with-use must be verifiable)
 
-| 维度 | 支持情况 | 做法 / 证据 |
+```bash
+node <pool-root>/skills/code-index/scripts/regress.mjs --learn            # cold start (no map) → auto-teach the failing cases → rerun
+# output: taught N lines, cold start x/n top3 → after teaching y/n top3; the map is restored when it finishes (no pollution)
+```
+
+Criterion: `y = n` (every failing case pulled back into the top 3) means the loop is closed; if a case is still outside the top 3 after `teach`, the question's wording is too far from the code's words — add `alias-add` or rephrase the question, don't keep teaching.
+
+## Generality
+
+No assumptions about language, project layout, or git. The only hard dependency is a filesystem + Node ≥18 (GBK/Big5 decoding uses `TextDecoder`; official Node builds ship full ICU).
+
+| Dimension | Support | How / evidence |
 |---|---|---|
-| 语言 | 30+ 扩展名；**方法级**符号覆盖 TS/JS（`function`/箭头）、Python（`def`）、Go（含 `func (r *T) M` 接收者）、Rust（`fn`/`impl`）、Java/C#/Scala（修饰符+返回类型+方法，含 C# `[Attr]` 与单行方法体）、Kotlin（`fun`/`constructor`）、C/C++（定义式函数）、Ruby/PHP/Swift/Elixir | `DEF_RE` + `LANGSYM_RES`；`explain <文件>` 可直接验证抽到没抽到 |
-| 编码 | UTF-8 优先，非法字节自动退 GB18030 / Big5 / latin1 | 国内 GBK 老项目的中文注释照样搜得到（实测：中文只在 GBK 注释里也能命中） |
-| 版本控制 | 有 `.git` 走 `git ls-files`（自动尊重 `.gitignore`）；无 git 走内置遍历 + 黑名单 | 无 git 的 19 文件小项目、800 文件、8500 文件仓库都跑过 |
-| 规模 | 8500 文件 / 59300 块：建索引 17s、`find` 0.2~0.4s、索引 46MB；上限 60000 文件 | 单文件上限 1.5MB；大文件按 250 行切块，不留空洞 |
-| 提问语言 | 中文/英文/混写；中文靠 bigram + 内置黑话表 + **项目 i18n 文案反查**（有 locale 文件的项目自动获得"中译英"） | 没有 i18n 的项目，黑话只能靠 `alias-add` 教 |
-| 目录结构 | 单仓、monorepo、子目录分区（`--root <子目录>`）、`--in` 收敛 | 平台仓库 = monorepo（common/ui/server/engine 四层）实测 |
-| 非代码内容 | Markdown 标题切块、JSON/YAML/TOML 配置、SQL/Proto/GraphQL/Terraform | 文档块默认降权（问句带"文档/说明"时不降），避免文档压过代码 |
-| 探针跨语言 | `sym`/`ident`/`regex`/`path`/`route`/`word` 都按同一套逻辑工作，语言只影响符号抽取 | 多语言 fixture 实测：`sym:CheckStock`→C# 方法行、`sym:total`→C 函数、`word:退款`→Go `RefundOrder` |
+| Languages | 30+ extensions; **method-level** symbols for TS/JS (`function`/arrow), Python (`def`), Go (including `func (r *T) M` receivers), Rust (`fn`/`impl`), Java/C#/Scala (modifier+return type+method, including C# `[Attr]` and single-line method bodies), Kotlin (`fun`/`constructor`), C/C++ (definition-style functions), Ruby/PHP/Swift/Elixir | `DEF_RE` + `LANGSYM_RES`; `explain <file>` verifies directly whether a symbol was extracted |
+| Encoding | UTF-8 first; invalid bytes fall back to GB18030 / Big5 / latin1 | Chinese comments in legacy GBK projects are still searchable (measured: even Chinese that exists only in GBK comments hits) |
+| Version control | With `.git` it uses `git ls-files` (honours `.gitignore` automatically); without git it uses the built-in walk + blacklist | Run on a 19-file no-git project, an 800-file repo and an 8500-file repo |
+| Scale | 8500 files / 59300 chunks: index build 17s, `find` 0.2~0.4s, 46MB index; cap 60000 files | Per-file cap 1.5MB; big files are chunked at 250 lines, leaving no gaps |
+| Question language | Chinese/English/mixed; Chinese relies on bigrams + the built-in slang table + **project i18n copy reverse lookup** (projects with locale files get "Chinese → English" for free) | Without i18n, slang can only be taught with `alias-add` |
+| Directory layout | Single repo, monorepo, partitioned subdirectories (`--root <subdir>`), narrowing with `--in` | Platform repo = monorepo (common/ui/server/engine, four layers), measured |
+| Non-code content | Markdown sectioned by heading, JSON/YAML/TOML config, SQL/Proto/GraphQL/Terraform | Doc chunks are down-weighted by default (not when the question says doc/readme), so docs don't outrank code |
+| Probes across languages | `sym`/`ident`/`regex`/`path`/`route`/`word` all work by the same logic; the language only affects symbol extraction | Multi-language fixtures measured: `sym:CheckStock`→C# method line, `sym:total`→C function, `word:refund`→Go `RefundOrder` |
 
-**不通用、要人工兜底的场景**（写清楚比藏起来有用）：
+**What does not generalise and needs a human fallback** (spelling it out beats hiding it):
 
-- **语义**：不做向量嵌入、不调模型。问句用词和代码完全对不上时（"流式输出" vs `streaming`）只能靠 bigram 字面 + 别名表，冷启动会漏。这是「零依赖 + 本地 + 0.2s」换来的。
-- **重方言**：C++ 模板元编程、宏生成代码、OCaml/Haskell 复杂声明只能到文件级；动态拼接的 import/路由追不到。
-- **超大单体**：>6 万文件截断；>1.5MB 单文件跳过，需 `--root` 分区。
-- **自定义产物目录**：只跳过 `node_modules/dist/build/target/vendor` 等常见名，项目自定义目录要加 `.codeignore`。
-- **排序偏好**：偏向"路径/文件名贴近问句"的答案；若团队习惯是名字完全无关的模块，必须 `map-add` 教一次。
+- **Semantics**: no vector embeddings, no model calls. When the question's words and the code share nothing ("streaming output" vs `streaming`) only bigrams and the alias table are left, and cold start will miss. That is the price of "zero dependencies + local + 0.2s".
+- **Heavy dialects**: C++ template metaprogramming, macro-generated code, complex OCaml/Haskell declarations only reach file level; dynamically assembled imports/routes are not followed.
+- **Huge monoliths**: >60k files get truncated; single files >1.5MB are skipped — partition with `--root`.
+- **Custom output directories**: only common names like `node_modules/dist/build/target/vendor` are skipped; add `.codeignore` for project-specific directories.
+- **Ranking preference**: favours answers whose path/file name resembles the question; if your team's convention is modules with unrelated names, you must `map-add` once.
 
-## 元技能用法（把这一套搬到非代码资产）
+## Meta-Skill usage (porting this to non-code assets)
 
-这个方法不绑定代码：索引只认「文件 + 块 + 词 + 符号」，`--root` 指向任何目录即可（文档库、配置仓、日志归档、知识库）。
-换领域时只换探针词：文档 → `word` 用标题词、`ident` 用文件名片段；配置 → `path` + `ident`（key 名）；日志 → `ident`（错误码）+ `word`（现象描述）。
-三步不变：`brief` 看结构 → `plan` 用自己翻的词查 → `teach` 把答案写回地图。**「越用越快」的本质是这张地图在长，不是检索算法在变**——
-所以任何领域想复用这套，先问自己两件事：① 答案能落到「文件:行」吗？② 确认过的答案愿意提交回仓库吗？都能，就照抄这三步。
+This method is not tied to code: the index only understands "file + chunk + token + symbol", so `--root` can point at any directory (doc library, config repo, log archive, Knowledge base).
+Changing domain only changes the probe words: docs → `word` with heading words, `ident` with filename fragments; config → `path` + `ident` (key names); logs → `ident` (error codes) + `word` (symptom descriptions).
+The three steps don't change: `brief` to see the structure → `plan` with words you translated yourself → `teach` to write the answer back into the map. **The essence of "faster the more you use it" is this map growing, not the retrieval algorithm changing** —
+so before reusing this in any domain, ask yourself two questions: ① can the answer land on "file:line"? ② are you willing to commit confirmed answers back to the repo? If both are yes, copy these three steps.
 
-## 协作（Collaboration）
+## Collaboration
 
-| 场景 | 用谁 |
+| Scenario | Use |
 |---|---|
-| 「这段功能在哪」第一次定位 | **本技能**（机器索引 + 语义地图） |
-| 找文件/模型/日志这类**资源**（不是代码） | `smart-locate` |
-| 命中了但要判断"这是不是真正该改的地方" | `entity-evidence` / 读代码 |
-| 要跨文件解释调用链/影响面 | 本技能的 `explain` / `impact`，再交 `diagnose` |
-| 沉淀"这个功能为什么这么实现" | `knowledge/wiki`（索引只记位置，不记理由） |
+| First-time locating of "where is this feature" | **this Skill** (machine index + semantic map) |
+| Finding **resources** like files/models/logs (not code) | `smart-locate` |
+| It hit, but you must judge "is this really the place to change" | `entity-evidence` / read the code |
+| Explaining a call chain / impact across files | this Skill's `explain` / `impact`, then hand over to `diagnose` |
+| Recording "why is this feature implemented this way" | `knowledge/wiki` (the index records locations, not reasons) |
 
-## 失败与已知限制
+## Failures and known limits
 
-- **纯词汇检索的天花板**：中文黑话（"派活""装配""改名"）没进词表时冷启动会漏，靠 `alias-add` / `map-add` 补；不要指望它自己"理解"。
-- **排序是启发式**：同类证据（符号/路径/路由/文案）合并打分，偶发"答案在第 4 名"，此时 `map-add` 一行比调参便宜。
-- **不做类型解析**：同名符号、动态 import、反射拼出来的路径都追不到，`impact` 只是"文本级反向依赖"。
-- **索引损坏不影响仓库**：删掉 `.codeindex/*.json` 重跑 `init` 即可；`map.md` 别删。
-- 索引文件是 JSON，大仓可能到几十 MB——这是"零依赖、可重建"换来的代价，介意就分区索引。
+- **The ceiling of pure lexical retrieval**: when Chinese slang ("hand out work", "assemble", "rename") is not in the word list, cold start misses; patch it with `alias-add` / `map-add`; don't expect it to "understand".
+- **Ranking is heuristic**: evidence of the same kind (symbol/path/route/copy) is scored together, so occasionally "the answer is #4"; a `map-add` row is cheaper than tuning parameters.
+- **No type resolution**: same-named symbols, dynamic imports and reflection-built paths are not followed; `impact` is only "text-level reverse dependency".
+- **A broken index does not hurt the repo**: delete `.codeindex/*.json` and rerun `init`; don't delete `map.md`.
+- Index files are JSON and can reach tens of MB on big repos — the price of "zero dependencies, rebuildable"; if that bothers you, index in partitions.
 
-## 变更记录
+## Changelog
 
-- 1.3.0 — **主路径改为「agent 决定怎么查」**：新增 `brief`（项目摘要 + 地图已确认答案 + 高频标识符，2~4KB）与 `plan`（agent 自己写 2~5 路探针，一条命令并行执行、按权重与探针覆盖数合并排名，`--ctx` 直接带上下文；支持 `--file plan.json` / stdin）。定位预算明确为 ≤5 次工具调用。同时修掉两个真 bug：`find` 自 1.2.x 起因 `terms` 类型不一致直接抛 `TypeError`（任何 `find` 都失败）；`ident` 探针不按词边界匹配（`JobWaiter` 命中 `JobWaiterOptions`）。符号抽取补 TS/JS **类方法**（`async forkFromRoot(...)` 之前完全抽不到，只能落到 class 行）。验收：10 条真实问句冷启动，前 3 名 8/10 → 10/10。
-- 1.0.0 — 首版：四路证据（符号/路径/正文/i18n 文案）打分 + 倒排索引 + 语义地图 + 增量同步 + 回归脚本；支持 30+ 语言、任意项目根。
-- 1.2.1 — 地图命中优先级修正：词面零命中时教过的文件也进候选（此前 `teach` 在「问法和代码毫无共同词」时等于没生效）；排序改为「教过的永远在前，分数只在同类内比较」；`teach` 遇到不在索引里的路径直接拒写（退出码 2）。
-- 1.2.0 — 闭环补齐（"agent 知道 + 自动新 + 一人一行就变准"）：新增 `teach`（写地图并当场复测排名）、`hook`（把规矩写进 `AGENTS.md`/`CLAUDE.md`，`init` 自动执行）、`stats`（用法统计 + 该教哪几条）；`usage.jsonl` 记录每次查询（不入库，>512KB 自动截断）；地图键匹配改归一化（去空格/大小写，长中文问法不再漏）；`regress.mjs --learn` 一键验证冷启动→teach→复测；地图命中后不再重复提示 teach。
-- 1.1.0 — 通用性修复：补 Java/C#/Scala/Kotlin 方法与 Go 接收者、C/C++ 函数的方法级符号抽取（此前这些项目只能定位到 class 行）；非 UTF-8 源码自动退 GBK/Big5；同行多候选按「方法 > 类型 > 声明」定名；`pickChunkSymbol` 以切块名优先；`regress.mjs` 支持相对 `_root`；新增多语言 fixture 用例 `cases/multilang.json`。
-- 1.3.1 — 命令示例与 `--cases/--root` 夹具路径全部改成池根绝对路径（`<池根>/skills/code-index/…`）。原文 `node scripts/x.mjs`、`--cases cases/x.json` 都相对工作区解析，池技能无本地副本 → 直接抛错（2026-11-12 实测两种写法各失败一次）。
+- 1.3.0 — **main path becomes "the Agent decides how to search"**: added `brief` (project digest + confirmed map answers + high-frequency identifiers, 2~4KB) and `plan` (the Agent writes 2~5 probes itself; one command runs them in parallel and merges the ranking by weight and probe coverage; `--ctx` brings the context along; supports `--file plan.json` / stdin). The lookup budget is now explicitly ≤5 tool calls. Fixed two real bugs along the way: `find` threw `TypeError` outright since 1.2.x because of a `terms` type mismatch (every `find` failed); the `ident` probe did not match on word boundaries (`JobWaiter` hit `JobWaiterOptions`). Symbol extraction now covers TS/JS **class methods** (`async forkFromRoot(...)` was missed entirely before and only landed on the class line). Acceptance: 10 real questions, cold start, top 3 went 8/10 → 10/10.
+- 1.0.0 — first version: four kinds of evidence (symbol/path/body/i18n copy) scored + inverted index + semantic map + incremental sync + regression script; supports 30+ languages and any project root.
+- 1.2.1 — map-hit priority fix: taught files stay candidates even with zero lexical hits (previously `teach` had no effect when the question and the code shared no words); sorting changed to "taught files always first, scores only compared within the same kind"; `teach` refuses to write a path that is not in the index (exit code 2).
+- 1.2.0 — closed the loop ("Agent knows + auto-fresh + one line makes it accurate"): added `teach` (writes the map and re-ranks on the spot), `hook` (writes the rule into `AGENTS.md`/`CLAUDE.md`, run automatically by `init`), `stats` (usage stats + which lines to teach); `usage.jsonl` records every query (not committed, auto-truncated above 512KB); map key matching now normalizes (strips spaces/case, so long Chinese questions no longer miss); `regress.mjs --learn` verifies cold start→teach→recheck in one command; a map hit no longer prompts for teach again.
+- 1.1.0 — generality fixes: method-level symbol extraction for Java/C#/Scala/Kotlin methods, Go receivers and C/C++ functions (these projects previously only landed on the class line); non-UTF-8 source falls back to GBK/Big5 automatically; same-line candidates are named by "method > type > declaration"; `pickChunkSymbol` prefers the chunk name; `regress.mjs` supports a relative `_root`; added the multi-language fixture cases `cases/multilang.json`.
+- 1.3.1 — command examples and the `--cases/--root` fixture paths now all use pool-root absolute paths (`<pool-root>/skills/code-index/…`). The earlier `node scripts/x.mjs` and `--cases cases/x.json` resolve relative to the workspace, and pool Skills have no local copy → they fail outright (both forms failed once each, observed 2026-11-12).

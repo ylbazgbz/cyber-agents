@@ -1,9 +1,9 @@
 ---
 title: End User License Agreement (EULA)
-updated: 2026-12-22
+updated: 2026-12-22.1
 ---
 
-This End User License Agreement (this "Agreement") is entered into between **Xi'an Venyo Zhixing Technology Co., Ltd.** ("we", "us") and you, regarding the installation and use of the Cyber Agents software (the "Software"). By downloading, installing or using the Software, you confirm that you have read, understood and accepted this Agreement. If you do not agree, do not install or use the Software.
+This End User License Agreement (this "Agreement") is entered into between **the Cyber Agents contributors** ("we", "us") and you, regarding the installation and use of the Cyber Agents software (the "Software"). By downloading, installing or using the Software, you confirm that you have read, understood and accepted this Agreement. If you do not agree, do not install or use the Software.
 
 ## 1. License Grant
 

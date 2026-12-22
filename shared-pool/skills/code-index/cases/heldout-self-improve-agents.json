@@ -1,6 +1,6 @@
 {
   "_root": "/path/to/cyber-agents",
-  "_note": "留出集：写下来之后没有再调过别名/打分，用来量「冷启动」的真实命中率（不含语义地图）",
+  "_note": "Holdout set: written down and never re-tuned afterwards (no alias or scoring changes), used to measure the true cold-start hit rate (without the semantic map)",
   "cases": [
     { "query": "附件上传到哪", "expect": "common/engine/session/attachments.ts" },
     { "query": "飞书渠道怎么收消息", "expect": "common/engine/channel/feishu.ts" },

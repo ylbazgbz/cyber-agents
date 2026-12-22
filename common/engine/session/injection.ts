@@ -67,7 +67,7 @@ export const GENE_LOCAL_FILE = "gene.local.md";
  * Budgets, counted on what actually SHIPS (the injected body, markers stripped) — never on file
  * bytes: a `gene.md` may carry notes around its marked region and those never reach the model.
  */
-export const GENE_BUDGET = 700;
+export const GENE_BUDGET = 1300;
 export const GENE_LOCAL_BUDGET = 300;
 /** Matches one `<!-- gene:start --> … <!-- gene:end -->` region; a file may mark several. */
 const GENE_SECTION = /<!--\s*gene:start\s*-->([\s\S]*?)<!--\s*gene:end\s*-->/g;
@@ -940,7 +940,7 @@ export async function jobContract(sessionId: string, agent: string, agentRoot?: 
     "",
     "- 返回里有 `job=<id>` 才算登记成功；id 是你自己的凭据，不要写进回复、不要念给用户（界面会显示「后台 N 条」）。",
     "- 日志在 `runtime/jobs/<id>.log`；结果回来说一句就够，别重跑、别为它另开任务。用自己的话讲，别套话术。",
-    `- \`--file\`（产物出现）/\`--pid\`（进程消失）/\`--after\`（等一段时长）/\`--hook\`（等别人打钩）/\`--expires-in\`（兜底）的语义与反例见 \`${agentRoot ? await skillDocPath(agentRoot, "job-ops") : "skills/job-ops/SKILL.md"}\`「登记」；几秒钟能做完的、用户说不用通知的、周期性的（归 schedule）不登记。`,
+    `- \`--file\`（产物出现）/\`--pid\`（进程消失）/\`--after\`（等一段时长）/\`--hook\`（等别人打钩）/\`--expires-in\`（兜底）的语义与反例见 \`${agentRoot ? await skillDocPath(agentRoot, "job-ops") : "skills/job-ops/SKILL.md"}\`「Registration」；几秒钟能做完的、用户说不用通知的、周期性的（归 schedule）不登记。`,
   ].join("\n");
 }
 

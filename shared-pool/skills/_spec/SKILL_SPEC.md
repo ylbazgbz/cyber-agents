@@ -1,68 +1,68 @@
-# Agent Skill 编写规范 v1.0
+# Agent Skill Authoring Spec v1.0
 
-## 版本信息
+## Version Info
 
-- 版本: 1.0.0
-- 更新: 2026-08-26
-- 适用: Meta-Agent 创建、评审和进化 Skill
+- Version: 1.0.0
+- Updated: 2026-08-26
+- Applies to: Meta-Agent creating, reviewing, and evolving Skills
 
-## 什么是 Skill
+## What Is a Skill
 
-Skill 不是知识文章，而是让 Agent 在特定任务上稳定地产生专业结果的一套可执行方法论。
+A Skill is not a knowledge article — it is a set of executable methodology that lets an Agent reliably produce expert-level results on a specific task.
 
 ```text
 Skill = Knowledge + Reasoning + Procedure + Decision + Constraint + Evaluation
 ```
 
-## 核心要求
+## Core Requirements
 
-1. 可执行：明确 Agent 应如何完成任务。
-2. 有边界：明确负责与不负责。
-3. 有输入：定义 Required / Optional / Derived。
-4. 有输出：定义稳定的输出结构。
-5. 有判断：使用 IF → THEN → ELSE 处理不同情况。
-6. 有约束：区分 Hard / Soft / Preferences。
-7. 有验证：定义结果是否达标的标准。
-8. 可跑：正文里的命令与数据路径必须是**池根绝对路径**（`<池根>/skills/<name>/scripts/…`）。池技能没有副本在工作区里，写成 `node skills/<name>/scripts/x.mjs`、`node scripts/x.mjs` 这类相对路径，照抄必报 `MODULE_NOT_FOUND`——一次失败加一次改正 = 两次无效往返（2026-11-12 实测 `peer-collab` / `dispatch-agent` / `code-index`）。
+1. Executable: state clearly how the Agent should complete the task.
+2. Bounded: state clearly what it owns and what it does not.
+3. Has Inputs: define Required / Optional / Derived.
+4. Has Outputs: define a stable output structure.
+5. Has Judgment: use IF → THEN → ELSE to handle different cases.
+6. Has Constraints: distinguish Hard / Soft / Preferences.
+7. Has Evaluation: define the criteria for whether a result is acceptable.
+8. Runnable: the commands and data paths in the body must be **absolute paths under the Shared Pool root** (`<pool-root>/skills/<name>/scripts/…`). Shared Pool Skills have no copy inside the workspace, so relative paths such as `node skills/<name>/scripts/x.mjs` or `node scripts/x.mjs` are copied verbatim and are guaranteed to report `MODULE_NOT_FOUND` — one failure plus one correction = two wasted round trips (measured 2026-11-12 on `peer-collab` / `dispatch-agent` / `code-index`).
 
-## 复杂度
+## Complexity
 
-- L1：仅 `SKILL.md`
-- L2：`SKILL.md` + `rules.md` + `checklist.md`
-- L3：增加 framework / patterns / examples / references
-- L4：多文件、多知识、多模式、多子 Skill
+- L1: `SKILL.md` only
+- L2: `SKILL.md` + `rules.md` + `checklist.md`
+- L3: add framework / patterns / examples / references
+- L4: multiple files, multiple knowledge sets, multiple modes, multiple sub-Skills
 
-## 十维质量标准
+## Ten-Dimension Quality Standard
 
-Scope、Input、Reasoning、Process、Decision、Rules、Examples、Output、Evaluation、Collaboration，至少 8/10 达标。
+Scope, Input, Reasoning, Process, Decision, Rules, Examples, Output, Evaluation, Collaboration — at least 8/10 must pass.
 
-## Skill 开发流程
+## Skill Development Flow
 
 ```text
-确定 Skill
+Define the Skill
 → Scope
 → Input / Output
-→ 知识
+→ Knowledge
 → Thinking Framework
 → Decision Rules
 → Patterns / Anti-patterns
 → Examples
 → Quality Criteria
 → Collaboration
-→ 测试
-→ 修复
-→ 版本化
+→ Test
+→ Fix
+→ Version
 ```
 
-## 信息状态
+## Information State
 
-对关键输入区分：
+For key inputs, distinguish:
 
 ```yaml
 source: explicit | inferred | unknown
 confidence: high | medium | low
 ```
 
-## Meta-Agent 使用原则
+## Principles for the Meta-Agent
 
-创建或修改 Skill 时，优先遵守本规范；规范本身属于 Meta-Agent 的内部能力资产，不属于平台共享 Skill。
+When creating or modifying a Skill, follow this spec first. The spec itself is an internal capability asset of the Meta-Agent, not a platform Shared Skill.
