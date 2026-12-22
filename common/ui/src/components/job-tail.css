@@ -1,0 +1,159 @@
+/* 抽屉里的「活日志」（见 `components/JobTail.tsx`）：
+ * 一条时间线 + 一根自己的滚动条。样式与过程块（`run-tool-block`）同一套手感，但独立成类，
+ * 免得两边以后各改各的互相牵连。 */
+
+.job-tail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: var(--fs-sm);
+}
+
+.job-tail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  flex: 0 0 auto;
+}
+
+.job-tail-status::before {
+  content: "●";
+  margin-right: 5px;
+  color: var(--ok);
+  animation: jobs-pulse 1.6s ease-in-out infinite;
+}
+
+.job-tail-status.is-done::before {
+  animation: none;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-tail-status::before { animation: none; }
+}
+
+.job-tail-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.job-tail-follow:hover { background: var(--hover); }
+
+.job-tail-note {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.job-tail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px 12px;
+  line-height: 18px;
+  /* 日志、命令、路径都是原样文本：不许被浏览器折成一堆短行。 */
+  font-variant-numeric: tabular-nums;
+}
+
+.job-tail-empty {
+  padding: 10px 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.job-tail-say {
+  margin: 4px 0;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.job-tail-think {
+  margin: 4px 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.job-tail-line {
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+}
+
+.job-tail-tool { margin: 3px 0; }
+.job-tail-tool.is-error .job-tail-tool-name { color: var(--danger, #d9534f); }
+
+.job-tail-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.job-tail-tool-head:hover { background: var(--hover); }
+
+.job-tail-tool-name {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+
+.job-tail-tool-brief {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.job-tail-chevron { flex: 0 0 auto; transition: transform 0.15s ease; }
+.job-tail-chevron.open { transform: rotate(180deg); }
+
+.job-tail-tool-body {
+  margin: 4px 0 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 17px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow: auto;
+}

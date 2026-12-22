@@ -1,0 +1,1823 @@
+/*
+ * 赛博霓虹（cyber）皮肤的装饰层——只有这一套皮肤有，所以单独成文件。
+ *
+ * 分工：
+ *   - 颜色令牌在 skins.css（`:root[data-skin="cyber"]`），本文件不写颜色取值；
+ *   - 这里只做三件事：换字形（Orbitron / Rajdhani）、铺赛博空间背景、把工作台做成悬浮玻璃。
+ *
+ * 动效纪律（实测：错误的写法把 60 帧拖到 8 帧，见 knowledge/wiki/topics/web-motion-performance.md）：
+ *   1. 不用 `backdrop-filter`：背景在动时它要逐帧重算模糊；
+ *   2. 大面积层只做静态绘制，动画只用 `transform` / `opacity`（合成器）；
+ *   3. 扫光条动 `transform`，不动 `top`；网格用内层 transform，不动 `background-position`；
+ *   4. 不对 paint 属性做关键帧（`box-shadow`、`stroke-dashoffset`、`stroke-opacity`）：
+ *      每帧要让浏览器重绘——同页实测，塞博皮肤下只剩这两个动画就能吃掉 8~15% CPU。
+ */
+
+/* ===== 字体 ===== */
+:root[data-skin="cyber"] {
+  /* 正文/按钮：Rajdhani（400/600/700）。两套英文字体都没有中文字形，
+     中文一律回落系统的 Noto Sans CJK SC，找不到再 PingFang SC。 */
+  --font-ui: "Rajdhani", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  /* 标题/数字：Orbitron（700/900）。 */
+  --font-display: "Orbitron", "Rajdhani", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  /* 代码/路径/版本号：不随包第三套字体，交回系统等宽（含 CJK 等宽）。 */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --md-font-mono: var(--font-mono);
+}
+
+/* 拉丁标题换字形（标签页/按钮属于「按钮」，走 Rajdhani，见下方）。 */
+:root[data-skin="cyber"] :is(.brand, .md-body h1, .md-body h2, .md-body h3, .md-body h4, h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+/* 数字单独用 Orbitron 700：统计值、计数、版本号这类“看一眼的数字”。 */
+:root[data-skin="cyber"] :is(.stat-card strong, .catalog-tab-count, .jobs-strip-count, .panel-menu-count, .legal-gate-version) {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+/* Orbitron 只有 700/900 两档：大标题与品牌标用 900，其余标题保持 700。 */
+:root[data-skin="cyber"] .brand,
+:root[data-skin="cyber"] .md-body h1,
+:root[data-skin="cyber"] .md-body h2,
+:root[data-skin="cyber"] h1 {
+  font-weight: 900;
+}
+/* 品牌名拆两段上色（`Cyber` 白 + `Agents` 青，见 components/brand-mark.tsx）。
+   洋红留给主按钮，标题里只用强调青，否则顶栏和按钮抢同一个色。 */
+:root[data-skin="cyber"] .brand-name {
+  display: inline-flex;
+  align-items: baseline;
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.4);
+}
+:root[data-skin="cyber"] .brand-name i {
+  font-style: normal;
+  color: var(--accent);
+  text-shadow: 0 0 14px rgba(34, 240, 255, 0.6);
+}
+
+/* ===== 品牌标：闪电穿心 =====
+ * 每 3.6s 一轮，走到峰值时整条心跳线亮起、霚闪一下、涟漪跟着亮。
+ * 静息时电弧不可见（opacity 0），只剩常亮的暗青「血管」，所以静止帧仍是一个干净的标。
+ *
+ * 2026-12-16 性能改造：原版对 stroke-dashoffset / stroke-opacity 做关键帧（电弧逐帧走一遍），
+ * 两个都是 paint 属性，每帧都得重绘这个挂滤镜/SVG mask 的标——同页 A/B 实测占 8~15% CPU。
+ * 现在只动 `opacity`（合成器完成）：弧从全亮闪一下（不再位移），涟漪的描边透明度改成静态值、
+ * 用整条路径的 opacity 呼吸代替，节奏与原来对齐。静息时零重绘，挂机 CPU 近乎为 0。
+ * 若以后想要回“电弧扫过”，不允许回到 dashoffset 关键帧；改用仅动 transform/opacity 的实现。 */
+@keyframes cy-brand-bolt {
+  0%, 27% { opacity: 0; }
+  32%     { opacity: 1; }
+  36%     { opacity: 0.85; }
+  44%, 100% { opacity: 0; }
+}
+@keyframes cy-brand-flash {
+  0%, 28% { opacity: 0; }
+  33%     { opacity: 0.62; }
+  40%     { opacity: 0.2; }
+  50%     { opacity: 0.3; }
+  60%, 100% { opacity: 0; }
+}
+@keyframes cy-brand-ripple {
+  0%, 30% { opacity: 0.3; }
+  38%     { opacity: 1; }
+  62%, 100% { opacity: 0.3; }
+}
+:root[data-skin="cyber"] .brand-bolt {
+  opacity: 0;
+  animation: cy-brand-bolt 3.6s ease-out infinite;
+}
+:root[data-skin="cyber"] .brand-flash {
+  opacity: 0;
+  animation: cy-brand-flash 3.6s ease-out infinite;
+}
+:root[data-skin="cyber"] .brand-ripple {
+  stroke-opacity: 0.95;
+  opacity: 0.3;
+  animation: cy-brand-ripple 3.6s ease-out infinite;
+}
+:root[data-skin="cyber"] .brand-ripple.is-inner {
+  animation-delay: 0.12s;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="cyber"] .brand-bolt,
+  :root[data-skin="cyber"] .brand-flash {
+    animation: none;
+    opacity: 0;
+  }
+  :root[data-skin="cyber"] .brand-ripple {
+    animation: none;
+    opacity: 0.4;
+  }
+}
+/* Rajdhani 的 600 给按钮，比正文重一档但不抢主色。 */
+:root[data-skin="cyber"] :is(button, .btn, .seg button, .tab-bar button) {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ===== 赛博空间背景（纵深版）=====
+ * 结构由 main.tsx 里的 <div class="cyber-space">…</div> 提供，由远及近三层：
+ *   1 星空 + 地平线上的赛博城市（静态 SVG 三层远近，远景）
+ *   2 地平线雾霾（静态：一道横跨全屏、以地平线为中心双向渐隐的雾，盖在城市之前）
+ *   3 透视地面网格（静态：地面不流动，“动”交给天上扫动的激光）
+ * 2026-12-13 用户否掉了第四层与「地平线一刀」：1px 发丝线 + 贴地亮带 = 一条贴在画面上的胶带。
+ * 现在整幅画里没有任何一条贯通的硬横线：纵深只靠「雾的浓淡 + 网格收拢」。
+ * 纪律：任何一层的渐变都不能锚在盒子边缘上（盒子边缘的地平线位置会切出一条平直硬边），
+ * 雾、逆光一律以地平线为几何中心、四向渐隐到透明。
+ * 构图纪律（2026-12-12 用户要求）：地平线以上只放遥远的城市，地平线以下只放网格；
+ * 不在近景/中景堆楼群——楼群一铺满，地面网格就看不见，画面只剩“满”，没有“深”。
+ * 纵深由「消失点收拢 + 近大远小 + 雾化淡出」三件事立起来。
+ * 纪律不变：全屏层全部静态绘制，唯一的大面积动画是合成器上的 transform。
+ */
+.cyber-space { display: none; }
+
+:root[data-skin="cyber"] {
+  --cy-horizon: 54%;
+}
+
+:root[data-skin="cyber"] body { background: transparent; }
+
+:root[data-skin="cyber"] .cyber-space {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  /* 底色本身就是纵深：越靠消失点越亮，四角压暗。 */
+  background:
+    radial-gradient(120% 95% at 50% var(--cy-horizon), #16205a 0%, #0b1138 34%, #060a24 66%, #03040f 100%);
+}
+
+/* --- 天空不留网格：地平线以上是夜空与远城，再放一层镜像网格会把它读成隧道天花板。 --- */
+
+/* --- 星空：三档大小（近大远小）+ 极慢横移，营造无边的空间。 --- */
+:root[data-skin="cyber"] .cyber-stars {
+  position: absolute;
+  inset: -10%;
+  background-image:
+    radial-gradient(1px 1px at 18px 26px, rgba(214, 236, 255, 0.75), transparent 1px),
+    radial-gradient(1px 1px at 74px 92px, rgba(178, 214, 255, 0.55), transparent 1px),
+    radial-gradient(1px 1px at 132px 44px, rgba(214, 236, 255, 0.6), transparent 1px),
+    radial-gradient(1px 1px at 190px 118px, rgba(150, 196, 255, 0.5), transparent 1px),
+    radial-gradient(1.6px 1.6px at 46px 140px, rgba(255, 255, 255, 0.75), transparent 1.6px),
+    radial-gradient(1.6px 1.6px at 156px 16px, rgba(190, 230, 255, 0.7), transparent 1.6px),
+    radial-gradient(2.4px 2.4px at 104px 150px, rgba(255, 255, 255, 0.85), transparent 2.4px),
+    radial-gradient(2.4px 2.4px at 206px 78px, rgba(210, 240, 255, 0.8), transparent 2.4px);
+  background-size: 300px 232px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 62%, transparent 92%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.5) 62%, transparent 92%);
+  /* 星空不再漂移：原来 90s 挪 114px（约 1.3px/s，肉眼看不出来），但这块带遮罩的大图层
+   * 一旦逐帧变换，城市层叠上去后实测掉到 51 帧（对照隐藏该层 = 60 帧）。静态反而没有代价。 */
+}
+
+/* --- 地平线上的赛博城市：三层楼群（远雾化剪影 / 中景窗光 / 近景霓虹），
+ * 楼体生成规则见 cyber-city.tsx；底线正好压在地平线上，所以城市“站”在消失点那一线。 --- */
+:root[data-skin="cyber"] .cyber-city {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* 底边贴地平线，高度随宽度（viewBox 1920×340）等比浮上来。 */
+  bottom: calc(100% - var(--cy-horizon));
+  width: 94%;
+  left: 3%;
+  height: auto;
+  display: block;
+  /* 两端没入夜雾、楼脚没入贴地雾：两个遮罩必须取交集（intersect / source-in），
+   * 默认叠加会让楼脚又变回实心。横向负责两端，纵向负责地平面最后那 6%。
+   * 纵向这道是必须的：所有楼体底边整齐落在地平线上时，地平线上下就是一次
+   * 「黑楼 → 亮雾」的行均值硬跳（实测 52 → 79），横向遮罩管不到它，只剩一条笔直的切边。 */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.65) 8%, #000 20%, #000 80%, rgba(0, 0, 0, 0.65) 92%, transparent 100%), linear-gradient(to bottom, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.65) 8%, #000 20%, #000 80%, rgba(0, 0, 0, 0.65) 92%, transparent 100%), linear-gradient(to bottom, #000 94%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  /* 楼顶天线不会超出 viewBox（顶部留了余量），不需要 overflow:visible；
+   * 关掉溢出并限定绘制范围（contain），让这一层能单独缓存，不与旁边动着的图层一起重绘。 */
+  contain: paint;
+  /* 静态层：不挂 will-change，避免每个城市层都被提升成独立合成层（实测会多出逐帧合成开销）。 */
+}
+
+/* 城市底部的光污染由 .cyber-haze 的贴地渐变提供（它与城市共用同一条地平线）。 */
+
+/* --- 地平线逆光：垫在城市后面。没有逆光，近黑的楼群就没法从夜空里读成剪影。
+ * 盒子以地平线为垂直中心（上下各 15vh），渐变的垂直半径小于盒子半高，
+ * 所以到盒子边缘时早就透明了——不会在地平线上切出一条硬边（旧版锚在盒子底边，正是那条带）。 --- */
+:root[data-skin="cyber"] .cyber-backlight {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: calc(var(--cy-horizon) - 15vh);
+  height: 30vh;
+  background:
+    radial-gradient(46% 44% at 50% 50%, rgba(90, 150, 220, 0.16), transparent 100%),
+    radial-gradient(38% 40% at 22% 52%, rgba(140, 120, 235, 0.1), transparent 100%),
+    radial-gradient(38% 40% at 78% 52%, rgba(255, 90, 180, 0.07), transparent 100%);
+  /* 原来的 filter: blur(14px) 已删：底色就是三层已经渐隐的径向渐变，靠 blur 滤镜只会
+   * 养一张离屏纹理（444k 像素）并在每帧重绘时重算；去掉后观感几乎无差（同为光晕）。 */
+}
+
+/* --- 地平线雾霾：这一层就是「纵深」本身，排在城市之前（在城市脚下过一遍空气）。
+ * 主体是一道横跨全屏的雾带：以地平线为中心，向上 24vh、向下 24vh 各渐隐到透明。
+ * 颜色是压过饱和的冷灰蓝（不是霓虹青）：霓虹青会读成发光，灰蓝才读成「远处有霾」。
+ * 城市楼脚被这层雾盖住，就不再是浮在一条直线上的剪纸。
+ * 旧版的同心环 ::after 已删除：环的等值线在深色底上会读出多条同心弧，像屏幕坏点。 --- */
+:root[data-skin="cyber"] .cyber-haze {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  top: calc(var(--cy-horizon) - 24vh);
+  height: 48vh;
+  background:
+    linear-gradient(
+      to bottom,
+      transparent 26%,
+      rgba(150, 190, 235, 0.032) 40%,
+      rgba(176, 206, 240, 0.085) 50%,
+      rgba(150, 190, 235, 0.05) 60%,
+      transparent 74%
+    ),
+    /* 径向这层中心放在 54%（略低于地平线）：雾的主体重心落在城市脚下而不是天上，
+     * 上半部分再淡一档——用户反馈「雾霾上半部分稍微再淡一点点」。
+     * 只动上半：下半段的 0.05 与地平线处的 0.085 都不变，楼脚与地面过渡没跟着变。 */
+    radial-gradient(60% 40% at 50% 54%, rgba(120, 180, 240, 0.088), transparent 100%);
+}
+
+/* 远处竖直光柱已移除：几道竖光柱排在地面上方，读起来像楼影落在网格上，画面变脏。 */
+
+/* --- 透视地面：以地平线为远边，向观者展开；内层网格向前流动。 --- */
+:root[data-skin="cyber"] .cyber-ground {
+  position: absolute;
+  left: -12%;
+  right: -12%;
+  top: var(--cy-horizon);
+  bottom: -34%;
+  overflow: hidden;
+  transform: perspective(620px) rotateX(78deg);
+  transform-origin: center top;
+  opacity: 1;
+  /* 远边整段淡出：网格横线在消失点附近被透视压到亚像素间距，若还在那里可见，
+   * 它们会叠成一块平直的高饱和色块（地平线下方那条亮带就是它）。
+   * 现在地面从地平线开始透明，到 44% 才完全露出——远近靠「线越靠远越淡」表达。 */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.3) 20%,
+    #000 44%,
+    #000 88%,
+    rgba(0, 0, 0, 0.94) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.3) 20%,
+    #000 44%,
+    #000 88%,
+    rgba(0, 0, 0, 0.94) 100%
+  );
+}
+
+/* 网格本体：比容器大得多，旋转透视后边缘不露底；静态绘制，不参与任何动画。
+ * 2026-12-13 用户要求：地面静止。原先每 7.5s 位移一格距的流动会把视线一直往近处拽，
+ * 与“远处城市在动”抢注意力；地面定住，纵深只靠网格透视，运动全留给天上的激光。 */
+:root[data-skin="cyber"] .cyber-ground::before {
+  content: "";
+  position: absolute;
+  left: -100%;
+  right: -100%;
+  top: -220%;
+  bottom: -100%;
+  background-image:
+    linear-gradient(rgba(34, 240, 255, 0.5) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 47, 160, 0.3) 1px, transparent 1px);
+  /* 横线比竖线密：透视把纵向压得很紧，等比网格在近处几乎看不到横线，地面就读不成平面。 */
+  background-size: 158px 104px, 158px 104px;
+}
+
+/* 贴地光池已移除：光池的渐变锚在地面盒子的上边缘（也就是地平线），
+ * 正好在地平线上切出一条硬边，与 1px 发丝线叠成同一条「胶带」。
+ * 城市光落地面的效果改由 .cyber-haze 的雾带承担（它在同一条地平线上，四向渐隐）。 */
+/* --- 探照灯：从近景楼顶射向夜空的激光，绕楼顶基点来回扫，几束交叉。
+ * 容器与 .cyber-city 同框同高（viewBox 1920×340）：每束的 left/bottom 用 city 生成器给出的
+ * 楼顶坐标（LASER_MOUNTS），光柱就从楼上射出，不从半空或地面冒出来。
+ * 转的是 transform（合成器），渐变与发光是静态绘制；根部藏进楼群与雾里，扫到空中才亮。 --- */
+:root[data-skin="cyber"] .cyber-lasers {
+  position: absolute;
+  left: 3%;
+  width: 94%;
+  bottom: calc(100% - var(--cy-horizon));
+  aspect-ratio: 1920 / 340;
+  pointer-events: none;
+}
+
+:root[data-skin="cyber"] .cyber-laser {
+  position: absolute;
+  left: var(--x);
+  bottom: var(--lift);
+  width: 2px;
+  margin-left: -1px;
+  height: var(--len);
+  border-radius: 2px;
+  transform-origin: 50% 100%;
+  will-change: transform;
+  animation: cyber-laser-sweep var(--dur) ease-in-out var(--delay) infinite alternate;
+  /* 出光口最亮，向上衰减，顶端没入夜空。 */
+  background: linear-gradient(
+    to top,
+    rgba(255, 255, 255, 0.88) 0%,
+    var(--laser) 14%,
+    var(--laser-soft) 46%,
+    transparent 86%
+  );
+  box-shadow: 0 0 12px 1px var(--laser-glow), 0 0 44px 9px var(--laser-faint);
+}
+
+/* 柔光锥：底部收成一点、向上散开，横向渐变化开边缘——不用 blur 滤镜。 */
+:root[data-skin="cyber"] .cyber-laser::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 76px;
+  height: 100%;
+  transform: translateX(-50%);
+  clip-path: polygon(50% 100%, 100% 0%, 0% 0%);
+  background: linear-gradient(90deg, transparent 8%, var(--laser-soft) 50%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to top, #000 2%, rgba(0, 0, 0, 0.4) 42%, transparent 78%);
+  mask-image: linear-gradient(to top, #000 2%, rgba(0, 0, 0, 0.4) 42%, transparent 78%);
+}
+
+@keyframes cyber-laser-sweep {
+  from { transform: rotate(var(--from)); }
+  to { transform: rotate(var(--to)); }
+}
+
+/* 四束各有颜色、扫动区间与节奏：相位错开，不会同步成一盏灯。
+ * 位置（left/bottom）不写在这里：由 LASER_MOUNTS 按真实楼顶坐标内联给出。 */
+:root[data-skin="cyber"] .lamp-1 {
+  --len: 38vh;
+  --laser: rgba(34, 240, 255, 0.85);
+  --laser-soft: rgba(34, 240, 255, 0.32);
+  --laser-glow: rgba(34, 240, 255, 0.42);
+  --laser-faint: rgba(34, 240, 255, 0.1);
+  --from: 12deg;
+  --to: -23deg;
+  --dur: 9s;
+  --delay: -2s;
+}
+
+:root[data-skin="cyber"] .lamp-2 {
+  --len: 45vh;
+  --laser: rgba(255, 47, 160, 0.85);
+  --laser-soft: rgba(255, 47, 160, 0.3);
+  --laser-glow: rgba(255, 47, 160, 0.4);
+  --laser-faint: rgba(255, 47, 160, 0.1);
+  --from: -9deg;
+  --to: 21deg;
+  --dur: 12s;
+  --delay: -5s;
+}
+
+:root[data-skin="cyber"] .lamp-3 {
+  --len: 41vh;
+  --laser: rgba(155, 107, 255, 0.88);
+  --laser-soft: rgba(155, 107, 255, 0.32);
+  --laser-glow: rgba(155, 107, 255, 0.42);
+  --laser-faint: rgba(155, 107, 255, 0.1);
+  --from: 18deg;
+  --to: -14deg;
+  --dur: 10s;
+  --delay: -6s;
+}
+
+:root[data-skin="cyber"] .lamp-4 {
+  --len: 35vh;
+  --laser: rgba(200, 245, 255, 0.8);
+  --laser-soft: rgba(120, 220, 255, 0.26);
+  --laser-glow: rgba(140, 230, 255, 0.36);
+  --laser-faint: rgba(140, 230, 255, 0.09);
+  --from: -17deg;
+  --to: 11deg;
+  --dur: 14s;
+  --delay: -8s;
+}
+
+/* --- 近景楼群已移除：楼群铺满下半屏，地面网格就只剩缝里几条线。
+ * 纵深交给网格本身的近大远小与消失点，不再用前景遮挡。 --- */
+
+/* 扫光带已移除：一条 140px 高、横贯全屏的青色光带每 11s 从画面底扫到顶，
+ * 扫过时任何位置都会突然亮一道横带——用户读作「背景多了一道」。
+ * 纵深改由静止的雾霾承担，动的东西只留天上那几束激光。 */
+
+/* 扫描线 + 暗角：压住四角、把视线收回消失点。 */
+:root[data-skin="cyber"] .cyber-space::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(to bottom, rgba(180, 240, 255, 0.04) 0 1px, transparent 1px 3px),
+    radial-gradient(130% 105% at 50% var(--cy-horizon), transparent 50%, rgba(2, 3, 12, 0.62) 100%);
+}
+
+/* ===== 工作台：悬浮玻璃 =====
+ * 不用 backdrop-filter，只降低不透明度 + 加描边与内侧辉光；文字仍落在 ≥0.7 的实色上。
+ */
+:root[data-skin="cyber"] .workspace-shell,
+:root[data-skin="cyber"] .workspace-main {
+  background: transparent;
+}
+:root[data-skin="cyber"] .sidebar {
+  background: rgba(10, 16, 44, 0.68);
+}
+:root[data-skin="cyber"] .chat-panel {
+  background: rgba(7, 11, 34, 0.66);
+}
+:root[data-skin="cyber"] .tab-bar {
+  background-color: rgba(18, 26, 70, 0.72);
+}
+
+/* 卡片同样做成玻璃：赛博空间从整片内容区透出来，而不是只在缝隙里闪一下。
+ * 0.8 的不透明度是实测平衡点：再透，地面网格的细线会从正文上穿过去，像划痕。 */
+:root[data-skin="cyber"] :is(.tile, .settings-card, .choice-card, .entry-card, .stat-card, .skill-card, .workflow-card, .knowledge-card, .schedule-card, .chat-empty-card, .market-card, .onboard-card, .legal-gate-card, .panel) {
+  background-color: rgba(11, 17, 46, 0.8) !important;
+}
+/* 会话区的地面与顶部霓虹发丝线。
+ * 原来的 inset 0 0 120px 内阴影等于给整块会话区刷一层大半径模糊，消息流每帧重绘都要
+ * 重算一遍；换成静态径向渐变，视觉上同为四边冷光，重绘成本低得多。 */
+:root[data-skin="cyber"] .chat-panel {
+  background-image: radial-gradient(120% 70% at 50% 100%, rgba(34, 240, 255, 0.07), transparent 72%);
+}
+:root[data-skin="cyber"] .tab-bar {
+  box-shadow: inset 0 -1px 0 rgba(34, 240, 255, 0.45);
+  background-image: linear-gradient(
+    90deg,
+    rgba(34, 240, 255, 0.10),
+    rgba(255, 47, 160, 0.07) 55%,
+    rgba(34, 240, 255, 0.06)
+  );
+}
+
+/* 主 CTA 与焦点：小面积发光（静态 box-shadow，不参与动画）。 */
+:root[data-skin="cyber"] .primary {
+  box-shadow: 0 0 18px -4px rgba(255, 47, 160, 0.75), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+/* 选区：洋红半透明。 */
+:root[data-skin="cyber"] ::selection {
+  background: rgba(255, 47, 160, 0.35);
+  color: var(--text);
+}
+
+/* 动效开关 / 系统减少动效：只留静态发光，不做任何位移。 */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="cyber"] .cyber-laser { animation: none; }
+}
+
+/* ===== 卡片：斜切角 + 霓虹描边 =====
+ * 圆角改切角后，元素自带的 border 会被 clip-path 一起裁掉，斜边上什么都不剩，
+ * 看起来像渲染坏了。做法分两半：
+ *   - 直边：保留 1px 边框（clip 只切掉两个角，直边不受影响）；
+ *   - 斜边：用 ::after 的 45° 渐变在切角处补一道 ~1px 的霓虹线
+ *     （渐变的等值线正好是切角的对角线；只画在角落 30×30 的区域内，不遮内容）。
+ * 切角取左上 + 右下两个对角，16~18px 是既能看出「切了」、又不会切到内边距的尺度。
+ */
+:root[data-skin="cyber"] :is(.tile, .settings-card, .choice-card, .entry-card, .stat-card, .skill-card, .workflow-card, .knowledge-card, .schedule-card, .chat-empty-card, .market-card, .onboard-card, .legal-gate-card) {
+  --cy-cut: 18px;
+  position: relative;
+  border-radius: 0 !important;
+  border: 1px solid rgba(34, 240, 255, 0.30) !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+
+:root[data-skin="cyber"] :is(.tile, .settings-card, .choice-card, .entry-card, .stat-card, .skill-card, .workflow-card, .knowledge-card, .schedule-card, .chat-empty-card, .market-card, .onboard-card, .legal-gate-card)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(135deg, transparent 12.16px, rgba(34, 240, 255, 0.85) 12.16px 13.6px, transparent 13.6px),
+    linear-gradient(315deg, transparent 12.16px, rgba(255, 47, 160, 0.8) 12.16px 13.6px, transparent 13.6px);
+  background-position: top left, bottom right;
+  background-size: 30px 30px;
+  background-repeat: no-repeat;
+}
+
+/* 悬停时斜边提亮：只换渐变，不触发位移。 */
+:root[data-skin="cyber"] :is(.tile, .choice-card, .entry-card, .market-card, .settings-card):hover::after {
+  background-image:
+    linear-gradient(135deg, transparent 12.16px, rgba(34, 240, 255, 1) 12.16px 13.8px, transparent 13.8px),
+    linear-gradient(315deg, transparent 12.16px, rgba(255, 47, 160, 1) 12.16px 13.8px, transparent 13.8px);
+}
+
+/* ===== 「隐藏界面」开关 =====
+ * 只在赛博霓虹皮肤出现：一点把整棵应用树淡出，只剩背景里的城市；Esc 或再点恢复。
+ * 隐藏用 <html data-cyber-reveal="1"> 一条规则作用到 #root 子树，不给每个面板加类。
+ * 状态不持久化（刷新即恢复），避免下次打开发现界面“消失”却找不到出口。
+ */
+.cyber-reveal { display: none; }
+
+:root[data-skin="cyber"] .cyber-reveal {
+  display: block;
+  position: fixed;
+  /* 贴右边缘的竖排小标签：放在右下角会压住工作台输入框的发送/麦克风按钮，
+   * 竖直挂在中段既不挡任何控件，也像一块挂在墙上的霓虹开关。 */
+  right: 0;
+  top: 46%;
+  transform: translateY(-50%);
+  z-index: 2147483000;
+  padding: 14px 7px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  color: var(--text);
+  background: rgba(9, 14, 40, 0.82);
+  border: 1px solid rgba(34, 240, 255, 0.5);
+  border-right: none;
+  border-radius: 0;
+  /* 与卡片同一套斜切角，保持语汇一致（左下角切一刀）。 */
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+  cursor: pointer;
+  box-shadow: 0 0 18px -6px rgba(34, 240, 255, 0.6);
+}
+
+:root[data-skin="cyber"] .cyber-reveal:hover {
+  border-color: rgba(255, 47, 160, 0.7);
+  box-shadow: 0 0 22px -4px rgba(255, 47, 160, 0.7);
+}
+
+/* 淡入淡出走 opacity（合成器），不影响布局。 */
+:root[data-skin="cyber"] #root > :not(.cyber-space):not(.cyber-reveal) {
+  transition: opacity 0.24s ease;
+}
+
+/* 隐藏态：除背景层与开关本身，整个界面透明且不可点。 */
+:root[data-cyber-reveal="1"] #root > :not(.cyber-space):not(.cyber-reveal) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ===== 控件：按钮 / 标签页 / 身份图标 =====
+ * 卡片那套「小切角 + 霓虹描边」只做容器的话，界面读起来是「赛博卡片里装着一个普通 App」。
+ * 这里把同一套语汇下沉到控件：切角用 clip-path（外框发光会被裁掉，所以焦点态一律用 inset）。
+ * 尺寸差得多，切角按控件给：大按钮 9px、标签 8px、图标钮 6px、身份块 30%。
+ */
+:root[data-skin="cyber"] :is(.primary, .secondary, .danger, .new-chat, .nav-item, .icon-button, .tab-settings, .tab-btn, .tab-feedback, .tab-lang, .skin-trigger, .catalog-tab, .catalog-tab-add, .catalog-tab-hidden) {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  transition: box-shadow 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+/* 主 CTA：品牌底 + 内圈青线 + 斜向扫描纹；hover 提亮不位移（切角元素位移会露背景）。 */
+:root[data-skin="cyber"] .primary,
+:root[data-skin="cyber"] .new-chat {
+  --cy-cut: 9px;
+  border: 1px solid rgba(34, 240, 255, 0.5);
+  background-image:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 60%);
+  box-shadow: inset 0 0 18px -8px rgba(255, 255, 255, 0.35), 0 0 18px -6px rgba(255, 47, 160, 0.75);
+  letter-spacing: 0.04em;
+}
+:root[data-skin="cyber"] .primary:hover,
+:root[data-skin="cyber"] .new-chat:hover:not(:disabled) {
+  transform: none;
+  border-color: rgba(120, 244, 255, 0.85);
+  box-shadow: inset 0 0 22px -6px rgba(255, 255, 255, 0.5), 0 0 26px -4px rgba(255, 47, 160, 0.95);
+}
+:root[data-skin="cyber"] :is(.primary, .secondary, .danger, .new-chat, .tab-settings, .icon-button):focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px rgba(34, 240, 255, 0.65);
+}
+
+/* 「新对话」专属：整页唯一的大面积纯洋红实底太扎眼——霓虹在这个语汇里
+ * 应该是描边与光，底要沉下去。改成深梅底（洋红压进深色 surface）+ 洋红描边与内发光：
+ * 与周围实体键同底，靠洋红光保住侧栏 CTA 的视觉锚点。放在分组规则之后，靠后写覆盖。 */
+:root[data-skin="cyber"] .new-chat {
+  border-color: rgba(255, 47, 160, 0.65);
+  color: #ffe0f1;
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, rgba(255, 47, 160, 0.26), rgba(255, 47, 160, 0.12)),
+    var(--surface-2);
+  box-shadow: inset 0 0 16px -6px rgba(255, 47, 160, 0.6);
+}
+:root[data-skin="cyber"] .new-chat:hover:not(:disabled) {
+  border-color: rgba(255, 105, 180, 0.9);
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 5px),
+    linear-gradient(180deg, rgba(255, 47, 160, 0.34), rgba(255, 47, 160, 0.18)),
+    var(--surface-2);
+  box-shadow: inset 0 0 20px -6px rgba(255, 47, 160, 0.75);
+}
+/* 禁用态：特异性盖过基线的灰禁用底，补回中性——runtime 不健康时侧栏不应顶着红底。 */
+:root[data-skin="cyber"] .new-chat:disabled {
+  border-color: rgba(34, 240, 255, 0.5);
+  background: var(--surface-5);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+/* 次级/图标按钮：透明底 + 青描边，像控制台上的实体键。 */
+:root[data-skin="cyber"] .secondary,
+:root[data-skin="cyber"] .icon-button,
+:root[data-skin="cyber"] .tab-settings,
+:root[data-skin="cyber"] .tab-btn {
+  border: 1px solid rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.6);
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.07), transparent 62%);
+  color: var(--text);
+}
+:root[data-skin="cyber"] .secondary:hover,
+:root[data-skin="cyber"] .icon-button:hover:not(:disabled),
+:root[data-skin="cyber"] .tab-settings:hover,
+:root[data-skin="cyber"] .tab-btn:hover,
+:root[data-skin="cyber"] .tab-feedback:hover,
+:root[data-skin="cyber"] .tab-lang:hover,
+:root[data-skin="cyber"] .skin-trigger:hover:not(:disabled) {
+  border-color: rgba(34, 240, 255, 0.6);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.5);
+  color: var(--text);
+}
+/* 图标钮更小，切角也小一档。 */
+:root[data-skin="cyber"] :is(.icon-button, .tab-settings, .tab-feedback, .tab-lang, .skin-trigger) {
+  --cy-cut: 6px;
+}
+
+/* 危险操作：洋红线。 */
+:root[data-skin="cyber"] .danger {
+  border: 1px solid rgba(255, 47, 160, 0.55);
+  background-color: rgba(255, 47, 160, 0.14);
+  color: #ffd0e8;
+}
+:root[data-skin="cyber"] .danger:hover {
+  background-color: rgba(255, 47, 160, 0.22);
+  box-shadow: inset 0 0 14px -6px rgba(255, 47, 160, 0.6);
+}
+
+/* 侧栏导航项：左侧光条 + 右侧切角，选中态整条发光。 */
+:root[data-skin="cyber"] .nav-item {
+  --cy-cut: 7px;
+  border: 1px solid transparent;
+  background-image: linear-gradient(90deg, rgba(34, 240, 255, 0.1), transparent 42%);
+}
+:root[data-skin="cyber"] .nav-item:hover {
+  border-color: rgba(34, 240, 255, 0.35);
+}
+:root[data-skin="cyber"] .nav-item.active {
+  border-color: rgba(34, 240, 255, 0.6);
+  box-shadow: inset 2px 0 0 rgba(34, 240, 255, 0.9), inset 0 0 18px -8px rgba(34, 240, 255, 0.6);
+}
+
+/* --- 标签页（.tab 是主 tab 栏那一排标签） ---
+ * 形状：只切上角（左上 8px，与按钮切角同方向），下角不切、底边齐平贴住内容区——
+ * 页签要「插在面板上」，切掉下角会断开与内容区（以及选中态底部光轨）的连接感。
+ * 注意别再回到 `border-radius: 9px 9px 0 0`：圆角先画、clip-path 再裁，切口处会留圆角碎块。
+ *
+ * 描边不能用 border：clip-path 会把切口那一段连边框一起裁掉，角上只剩一点毛刺。
+ * 改用「两层同形裁剪」：元素自身背景当 1px 描边，::before 内缩 1px 盖出面板底色，
+ * 边线自己就贴合切角，不用再算渐变的偏移量。
+ * ::after 只负责贴在面板上的霓虹条（选中态底部光轨、拖拽落点竖线）。 */
+:root[data-skin="cyber"] .tab {
+  --cy-cut: 8px;
+  position: relative;
+  /* 建立层叠上下文，::before 的负 z-index 才会压在描边上、文字下，而不是掉到父层背后。 */
+  isolation: isolate;
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none;
+  background-color: rgba(34, 240, 255, 0.22);
+  background-image: none;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+/* 面板底色：内缩 1px 的同形裁剪，与描边之间就留出那一条 1px 霓虹边。 */
+:root[data-skin="cyber"] .tab::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background-color: rgba(8, 13, 36, 0.74);
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.09), transparent 66%);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+/* 贴面霓虹条：默认不画，只在选中态与拖拽落点时铺上。 */
+:root[data-skin="cyber"] .tab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 0 0;
+}
+
+/* 标签之间留 4px：2px 时两道切角贴在一起、看着像连续长条；7px 被用户要求收紧。 */
+:root[data-skin="cyber"] .tab-strip {
+  gap: 4px;
+}
+
+:root[data-skin="cyber"] .tab:hover {
+  background-color: rgba(34, 240, 255, 0.45);
+  color: var(--text);
+}
+:root[data-skin="cyber"] .tab.active {
+  background-color: rgba(34, 240, 255, 0.7);
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.45);
+}
+:root[data-skin="cyber"] .tab.active::before {
+  background-color: rgba(16, 24, 62, 0.9);
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.18), transparent 62%);
+}
+/* 选中态：底部 2px 霓虹光轨，左青→中亮→右洋红，与卡片描边同一配色。 */
+:root[data-skin="cyber"] .tab.active::after {
+  background-image: linear-gradient(
+    90deg,
+    rgba(34, 240, 255, 0.5),
+    rgba(200, 244, 255, 0.95) 46%,
+    rgba(255, 47, 160, 0.85)
+  );
+  background-size: 100% 2px;
+  background-position: bottom;
+}
+/* 拖拽落点：被拖的淡出靠基础样式；落点竖线改用 ::after —— 原来的 inset box-shadow
+ * 会被 ::before 的面板盖住，在赛博皮肤下等于看不见。 */
+:root[data-skin="cyber"] .tab.drop-before::after {
+  background-image: linear-gradient(90deg, rgba(255, 47, 160, 1) 0 2px, transparent 2px);
+  background-size: 100% 100%;
+  background-position: left center;
+}
+:root[data-skin="cyber"] .tab.drop-after::after {
+  background-image: linear-gradient(270deg, rgba(255, 47, 160, 1) 0 2px, transparent 2px);
+  background-size: 100% 100%;
+  background-position: right center;
+}
+/* 键盘焦点：整圈描边提亮（外发光会被 clip-path 裁掉，只能动描边本身）。 */
+:root[data-skin="cyber"] .tab:focus-visible {
+  outline: 0;
+  background-color: rgba(100, 246, 255, 0.95);
+}
+/* 标签关闭钮：同样切角，不做圆角小方块。 */
+:root[data-skin="cyber"] .tab-close {
+  border-radius: 0 !important;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+:root[data-skin="cyber"] .tab-close:hover {
+  background: rgba(255, 47, 160, 0.25);
+  color: #ffd0e8;
+}
+
+/* --- 用户消息气泡 ---
+ * 形状换成与按钮同一套切角（左上 + 右下 8px）：去掉 22px 圆角和左下 4px 小尾巴——
+ * 尾巴是圆角语汇的残留，气泡内已有头像表明说话人，不再需要指外的角；
+ * 气泡是悬浮卡片、不贴任何面板，不像页签那样需要底边齐平，所以两角都切。
+ * 描边同样用「两层同形裁剪」：元素自身背景色 --link-ring 当 1px 边线，
+ * ::before 内缩 1px 盖气泡底色（clip-path 会把 border 的切口段裁掉，不能用 border）。 */
+:root[data-skin="cyber"] .message-row.user .message-bubble {
+  --cy-cut: 8px;
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--link-ring);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+:root[data-skin="cyber"] .message-row.user .message-bubble::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  background: var(--bubble-user);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+
+/* 设置页等处的下划线标签（.tab-btn）：底部光条比 border-bottom 更像霓虹管。 */
+:root[data-skin="cyber"] .tab-btn {
+  --cy-cut: 6px;
+  border: 0;
+  border-image: none;
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.06), transparent 78%);
+}
+:root[data-skin="cyber"] .tab-btn.active {
+  border-bottom-color: transparent;
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.5);
+  box-shadow: inset 0 -2px 0 rgba(34, 240, 255, 0.95);
+}
+
+/* --- Agent 身份图标（.agent-glyph：36px 方块 + 形象） ---
+ * 赛博化按「芯片封装」画：中央一块 die 板（1px 族色框）、左上切角当 pin-1、四周一圈引脚探到本体外面。
+ * 芯片的读法只靠「探出的引脚 + die 内框」这两条硬结构，所以底板压成石墨、不画族色渐变——
+ * 之前的斜向族色底 + 双角大切角在 36px 下读成一块发光贴纸，用户两轮都否掉的就是它。
+ *
+ * 2026-12-13 引脚定稿（用户选定 Q1「细而长」）：每面正好 4 个、间距均分、
+ * 关于中心对称、宽 1.5px、探出本体 3.5px——像素级整齐，不再是旧版故意错开的交错周期。
+ * 首根引脚起点避开左上切角（18% ≈ 6.5px），切角区当 pin-1 位置。
+ *
+ * 结构分在三处（因为探出本体就不能再给元素本身 clip-path）：
+ *   - 元素自己不画底也不切角，只留定位与颜色；
+ *   - ::before = 封装本体（石墨底 + 切角 + die 板，die 板用背景层叠出来）；
+ *   - ::after = 四边引脚（负 inset 探出本体，只画在边框带里，中间透明）。
+ * 底板用 `!important`：颜色是 `AgentGlyph` 写在行内样式里的，没有更低优先级的接管位置就必须压过它。 */
+:root[data-skin="cyber"] .agent-glyph {
+  position: relative;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: none !important;
+  box-shadow: none;
+  overflow: visible;
+  color: var(--glyph-tone, #d6f6ff) !important;
+}
+/* 封装本体：左上切角当 pin-1；die 板叠成三层背景（冷光 / 板面 / 1px 族色框）。
+   不画丝印、网格或走线：36px 下任何纹理都会糊成噪点（PCB 网格那版实测就成了一块格子纸）。 */
+:root[data-skin="cyber"] .agent-glyph::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%, 0 18%);
+  background-image:
+    linear-gradient(155deg, rgba(150, 225, 255, 0.08), rgba(6, 10, 20, 0) 62%),
+    linear-gradient(#0a1320, #0a1320),
+    linear-gradient(var(--glyph-ink, #22f0ff), var(--glyph-ink, #22f0ff)),
+    linear-gradient(158deg, #111c2e 0%, #080e19 60%, #060a11 100%);
+  background-repeat: no-repeat;
+  background-size:
+    68% 68%,
+    calc(68% - 2px) calc(68% - 2px),
+    68% 68%,
+    100% 100%;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(140, 215, 255, 0.22), inset 0 0 14px -8px var(--glyph-ink, #22f0ff);
+}
+/* 引脚：负 inset 让画布比本体每边大 4px（44px 画布）。每面 4 根、间距 6px、
+   中心对称（中心落在 13/19/25/31），宽 1.5px、探出本体 3.5px。
+   每边一根 repeating-linear-gradient 铺满 4 根脚：贴片宽 = 4 个周期（19.5px），
+   起点 12.25px——首根落在切角（6.5px）之外，也正好与中心对称。
+   定位全部用纯 px 双值：「12.25px bottom 0.5px」这类关键字夹偏移的写法
+   Chrome 会整条打回 0%（实测），画布固定 44px 就直接写死坐标。 */
+:root[data-skin="cyber"] .agent-glyph::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 0;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-image:
+    repeating-linear-gradient(90deg, var(--glyph-ink, #22f0ff) 0 1.5px, transparent 1.5px 6px),
+    repeating-linear-gradient(90deg, var(--glyph-ink, #22f0ff) 0 1.5px, transparent 1.5px 6px),
+    repeating-linear-gradient(180deg, var(--glyph-ink, #22f0ff) 0 1.5px, transparent 1.5px 6px),
+    repeating-linear-gradient(180deg, var(--glyph-ink, #22f0ff) 0 1.5px, transparent 1.5px 6px);
+  background-size:
+    19.5px 4px,
+    19.5px 4px,
+    4px 19.5px,
+    4px 19.5px;
+  background-position:
+    12.25px 0.5px,
+    12.25px 39.5px,
+    0.5px 12.25px,
+    39.5px 12.25px;
+}
+/* 形象只占 die 板的七成多：满铺时盖住内框，芯片就只剩一圈描边了。
+   用 width/height 而不是 transform: scale——运行中的 `mascot-busy` 动画也是 transform，会把它顶掉。 */
+:root[data-skin="cyber"] .agent-glyph svg {
+  position: relative;
+  z-index: 1;
+  width: 54% !important;
+  height: 54% !important;
+  filter: drop-shadow(0 0 3px currentColor);
+}
+/* 悬停：只把外框与内框点亮，不动封装结构（引脚是身份的一部分，不该在悬停时忽隐忽现）。 */
+:root[data-skin="cyber"] .agent-glyph:hover {
+  color: var(--glyph-tone, #d6f6ff) !important;
+}
+:root[data-skin="cyber"] .agent-glyph:hover::before {
+  box-shadow:
+    inset 0 0 0 1px rgba(34, 240, 255, 0.8),
+    inset 0 0 16px -6px rgba(34, 240, 255, 0.85);
+}
+
+/* --- 卡片形象选择器：18 个格子也是同一块身份底板，不许单独一套圆角灰底 --- */
+:root[data-skin="cyber"] .agent-icon-choice {
+  border-radius: 0;
+  border-color: rgba(34, 240, 255, 0.26);
+  background: rgba(10, 17, 36, 0.72);
+  clip-path: polygon(26% 0, 100% 0, 100% 74%, 74% 100%, 0 100%, 0 26%);
+  color: #8fd8f0;
+}
+:root[data-skin="cyber"] .agent-icon-choice:hover {
+  border-color: rgba(34, 240, 255, 0.7);
+  color: #d6f6ff;
+}
+/* 选中态：族色实底在深色底上与未选中几乎分不出，所以改用霓虹实底 + 白图形 + 外发光。 */
+:root[data-skin="cyber"] .agent-icon-choice.active {
+  background: linear-gradient(150deg, rgba(34, 240, 255, 0.26), rgba(34, 240, 255, 0.1)) !important;
+  border-color: rgba(34, 240, 255, 0.95) !important;
+  color: #f2feff !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(34, 240, 255, 0.95),
+    inset 0 0 16px -3px rgba(34, 240, 255, 0.8),
+    0 0 12px -2px rgba(34, 240, 255, 0.55);
+}
+/* 落点选项（图标 / 卡片）：同一套切角小键，否则弹窗里只有它一个圆角。 */
+:root[data-skin="cyber"] .agent-placement-choice {
+  border-radius: 0;
+  border-color: rgba(34, 240, 255, 0.28);
+  background: rgba(10, 17, 36, 0.7);
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  color: #8fd8f0;
+}
+:root[data-skin="cyber"] .agent-placement-choice.active {
+  border-color: rgba(34, 240, 255, 0.9);
+  background: rgba(34, 240, 255, 0.16);
+  color: #d6f6ff;
+  box-shadow: inset 0 0 12px -4px rgba(34, 240, 255, 0.75);
+}
+/* 落点 `card` 的水印：默认是族色本色 13% 透明度，在深空卡上等于没有；改成霓虹发光。 */
+:root[data-skin="cyber"] .tile-mascot {
+  opacity: 0.12;
+  color: #22f0ff !important;
+  filter: drop-shadow(0 0 12px rgba(34, 240, 255, 0.45));
+}
+
+/* 开关（.switch）也换切角，开启态整条发光。 */
+:root[data-skin="cyber"] .switch {
+  border-radius: 0;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  border-color: rgba(34, 240, 255, 0.4);
+}
+:root[data-skin="cyber"] .switch.on {
+  background: rgba(34, 240, 255, 0.85);
+  border-color: rgba(170, 250, 255, 0.9);
+  box-shadow: inset 0 0 12px -4px rgba(255, 255, 255, 0.6), 0 0 14px -6px rgba(34, 240, 255, 0.8);
+}
+
+/* ===== 音效开关：与「隐藏界面」同一套竖排标签，排在它下面 ===== */
+.cyber-sfx { display: none; }
+
+:root[data-skin="cyber"] .cyber-sfx {
+  display: block;
+  position: fixed;
+  right: 0;
+  top: calc(46% + 104px);
+  transform: translateY(-50%);
+  z-index: 2147483000;
+  padding: 12px 7px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  color: var(--text);
+  background: rgba(9, 14, 40, 0.82);
+  border: 1px solid rgba(34, 240, 255, 0.5);
+  border-right: none;
+  border-radius: 0;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+  cursor: pointer;
+  box-shadow: 0 0 18px -6px rgba(34, 240, 255, 0.6);
+}
+
+:root[data-skin="cyber"] .cyber-sfx[aria-pressed="false"] {
+  border-color: rgba(255, 47, 160, 0.45);
+  color: var(--text-muted);
+  box-shadow: none;
+}
+
+:root[data-skin="cyber"] .cyber-sfx:hover {
+  border-color: rgba(255, 47, 160, 0.7);
+  box-shadow: 0 0 22px -4px rgba(255, 47, 160, 0.7);
+}
+
+/* --- 首页分类标签组（.catalog-tabs 胶囊里排 .catalog-tab，末尾 ＋/已隐藏） ---
+ * 胶囊改成控制台面板：整组一个切角框，里面的标签各自切角；选中态用底部霓虹条，与 tab 栏同一语汇。 */
+:root[data-skin="cyber"] .catalog-tabs {
+  border-radius: 0;
+  border: 1px solid rgba(34, 240, 255, 0.28);
+  background: rgba(9, 15, 40, 0.6);
+  padding: 5px;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+:root[data-skin="cyber"] :is(.catalog-tab, .catalog-tab-add, .catalog-tab-hidden) {
+  --cy-cut: 7px;
+  border: 1px solid rgba(34, 240, 255, 0.2);
+  background-color: rgba(8, 13, 36, 0.5);
+}
+:root[data-skin="cyber"] .catalog-tab:hover,
+:root[data-skin="cyber"] .catalog-tab-add:hover,
+:root[data-skin="cyber"] .catalog-tab-hidden:hover {
+  border-color: rgba(34, 240, 255, 0.55);
+  background-color: rgba(16, 24, 62, 0.75);
+  color: var(--text);
+}
+:root[data-skin="cyber"] .catalog-tab.active {
+  border-color: rgba(34, 240, 255, 0.7);
+  background-color: rgba(16, 24, 62, 0.9);
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.45);
+  box-shadow: inset 0 -2px 0 rgba(34, 240, 255, 0.9), inset 0 0 18px -8px rgba(255, 47, 160, 0.7);
+}
+
+/* --- 市场页的分类页签（.market-tab）---
+ * 基础样式是 9px 胶囊，选中态是「文字反白 + 实底」：在深空底上那是一块白卡，跟旁边切角控件不是一套。
+ * 换成切角小键 + 底部霓虹条，与 tab 栏、首页分类同一语汇。 */
+:root[data-skin="cyber"] .market-tab {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border: 1px solid rgba(34, 240, 255, 0.22);
+  background-color: rgba(8, 13, 36, 0.55);
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.06), transparent 70%);
+  color: var(--text-secondary);
+}
+:root[data-skin="cyber"] .market-tab:hover {
+  border-color: rgba(34, 240, 255, 0.55);
+  background-color: rgba(16, 24, 62, 0.75);
+  color: var(--text);
+}
+:root[data-skin="cyber"] .market-tab.active {
+  border-color: rgba(34, 240, 255, 0.75);
+  background-color: rgba(16, 24, 62, 0.92);
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.45);
+  box-shadow: inset 0 -2px 0 rgba(34, 240, 255, 0.9);
+}
+:root[data-skin="cyber"] .market-tab:focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px rgba(34, 240, 255, 0.6);
+}
+
+/* --- 输入区（.composer）里的实体键：附件/权限/模型/思考档/发送 ---
+ * 原来全是 9~10px 圆角胶囊，跟切角按钮不是一套语言；这里换成小方块，
+ * 发送键直径 34px 原来是正圆，切成斜角八边形当作「开火键」。
+ * 容器本体只去圆角不上 clip-path：弹层从 composer 里弹出，裁剪会把它切掉。
+ * 切角轮廓与 composer-pair 同技法：本体不描边、不填色，轮廓走 ::before
+ * （inset 0 的 1px 青描边 + 原底色 --surface，自己上 clip-path，z-index:-1 压在内容之下）。
+ * 切角 12px，取左上/右下对角——比按钮(7~8px)大、比卡片(18px)小，保持比例语言。 */
+:root[data-skin="cyber"] .composer {
+  position: relative;
+  isolation: isolate;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-skin="cyber"] .composer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(34, 240, 255, 0.28);
+  background-color: var(--surface);
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+/* 焦点光晕：外发光（drop-shadow / 外 box-shadow）会被自身 clip-path 裁掉——实测不渲染
+ * （filter 先于 clip 生效，晕在裁剪区外直接被切没）。改两层，尺寸收紧过一轮（首版 26px 晕 + 外 5px 回声线被用户判「太大」）：
+ *   内层：inset 霓虹晕贴内缘（inset 阴影在形状内，不受裁，跟着切角走），16px 短晕；
+ *   外层：::after 在切角外 3px 处画一圈回声轮廓线（HUD 选中框感）；
+ *   回声线切角取 16px ≈ 12px + 3px×√2，斜边与主轮廓近似平行。
+ * 旧版那条 drop-shadow 规则已删：它从来没渲染出来过。 */
+:root[data-skin="cyber"] .composer:focus-within::before {
+  border-color: rgba(34, 240, 255, 0.85);
+  box-shadow: inset 0 0 16px -8px rgba(34, 240, 255, 0.5);
+}
+:root[data-skin="cyber"] .composer:focus-within::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(34, 240, 255, 0.4);
+  clip-path: polygon(
+    16px 0,
+    100% 0,
+    100% calc(100% - 16px),
+    calc(100% - 16px) 100%,
+    0 100%,
+    0 16px
+  );
+}
+/* 拖文件落点：虚线切角轮廓 + 落点底色（本体已透明，状态全挂在 ::before 上）。
+ * 带 :root[data-skin] 前缀压过基础 ::before 规则的特异性。 */
+:root[data-skin="cyber"] .composer.is-dropping::before {
+  border-style: dashed;
+  border-color: var(--link-bright);
+  background-color: var(--link-soft);
+}
+/* 落点提示层是矩形，切角处会露出底色直角：它无弹出后代，直接裁本体即可。 */
+:root[data-skin="cyber"] .composer-drop-hint {
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+  background: var(--link-soft);
+  color: var(--link-bright);
+}
+:root[data-skin="cyber"] :is(.attach, .permission-switch, .picker-trigger, .thinking-switch, .send) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border: 1px solid rgba(34, 240, 255, 0.22);
+  background-color: rgba(9, 15, 40, 0.5);
+  color: var(--text-secondary);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+}
+:root[data-skin="cyber"] :is(.attach, .permission-switch, .picker-trigger, .thinking-switch):hover {
+  border-color: rgba(34, 240, 255, 0.6);
+  background-color: rgba(16, 24, 62, 0.8);
+  color: var(--text);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.55);
+}
+:root[data-skin="cyber"] .send {
+  --cy-cut: 8px;
+  /* 有框：以前把外框和底板一起去掉，只留一枚发光图形，结果和相邻的附件/麦克风键
+     不成一套（它们都是带框的实体键），主操作反而没有边界。这里补回 1px 框 + 半透底板，
+     框色按动作分：发送青、停止洋红。 */
+  border: 1px solid rgba(34, 240, 255, 0.5);
+  background-color: rgba(9, 15, 40, 0.55) !important;
+  color: #9df0ff;
+  box-shadow: inset 0 0 14px -7px rgba(34, 240, 255, 0.65);
+  filter: drop-shadow(0 0 6px rgba(34, 240, 255, 0.32));
+}
+:root[data-skin="cyber"] .send:hover:not(:disabled) {
+  border-color: rgba(34, 240, 255, 0.9);
+  background-color: rgba(16, 24, 62, 0.8) !important;
+  color: #eafdff;
+  box-shadow: inset 0 0 16px -5px rgba(34, 240, 255, 0.85);
+  filter: drop-shadow(0 0 10px rgba(34, 240, 255, 0.7));
+}
+/* 停止：洋红，和发送键一眼分得开。 */
+:root[data-skin="cyber"] .send.stop {
+  border-color: rgba(255, 47, 160, 0.55);
+  color: #ff77c6;
+  box-shadow: inset 0 0 14px -7px rgba(255, 47, 160, 0.7);
+  filter: drop-shadow(0 0 6px rgba(255, 47, 160, 0.4));
+}
+:root[data-skin="cyber"] .send.stop:hover:not(:disabled) {
+  border-color: rgba(255, 47, 160, 0.95);
+  background-color: rgba(48, 12, 36, 0.85) !important;
+  color: #ffd0e8;
+  box-shadow: inset 0 0 16px -5px rgba(255, 47, 160, 0.9);
+  filter: drop-shadow(0 0 10px rgba(255, 47, 160, 0.8));
+}
+:root[data-skin="cyber"] .send:disabled {
+  border-color: rgba(34, 240, 255, 0.16);
+  background-color: rgba(9, 15, 40, 0.4) !important;
+  color: var(--text-muted);
+  box-shadow: none;
+  filter: none;
+}
+/* --- 合并框（composer-pair） ---
+ * 模型选择器与思考档合并成一枚框后，外框必须和旁边的附件/权限/发送键同一形态：
+ * 切角实体键（1px 青描边 + 深色底 + 左上/右下切角）。方角版被用户否掉：
+ * 方框里套切角键，读不成一套。
+ * 障碍：模型下拉与思考档菜单都是框的后代，clip-path 直接上框会把弹层裁掉。
+ * 做法（与 .tab 同一技法）：框本体不描边、不填色、不裁剪——弹层照常弹出；
+ * 轮廓由 ::before 画：inset 0 的 1px 青描边 + 深色底，自己上 clip-path 切角；
+ * isolation 建层叠上下文 + z-index:-1，让它压在按钮内容之下、框背景（透明）之上。
+ * 斜边上的描边与旁边实体键一样被切掉（它们的斜边同样没有描边），语汇一致。
+ * 尺寸对齐 composer 里的实体键：切角 7px、描边 0.22、底色 0.5。 */
+:root[data-skin="cyber"] .composer-pair {
+  position: relative;
+  isolation: isolate;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-skin="cyber"] .composer-pair::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(34, 240, 255, 0.22);
+  background-color: rgba(9, 15, 40, 0.5);
+  clip-path: polygon(
+    7px 0,
+    100% 0,
+    100% calc(100% - 7px),
+    calc(100% - 7px) 100%,
+    0 100%,
+    0 7px
+  );
+}
+:root[data-skin="cyber"] .composer-pair > * + * { border-left-color: rgba(34, 240, 255, 0.22); }
+:root[data-skin="cyber"] .composer-pair :is(.picker-trigger, .thinking-switch) {
+  border: none;
+  clip-path: none;
+  background-color: transparent;
+  color: var(--text-secondary);
+}
+:root[data-skin="cyber"] .composer-pair :is(.picker-trigger, .thinking-switch):hover:not(:disabled) {
+  background-color: rgba(16, 24, 62, 0.8);
+  color: var(--text);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.55);
+}
+:root[data-skin="cyber"] .composer-pair .thinking-switch.open {
+  background-color: rgba(34, 240, 255, 0.14);
+  color: #9df0ff;
+}
+
+/* 侧栏会话条目：切角列表项，选中态左侧一条青色光轨。 */
+:root[data-skin="cyber"] .session-item {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border: 1px solid transparent;
+}
+:root[data-skin="cyber"] .session-item:hover {
+  border-color: rgba(34, 240, 255, 0.25);
+  background-color: rgba(34, 240, 255, 0.05);
+}
+:root[data-skin="cyber"] .session-item.active {
+  border-color: rgba(34, 240, 255, 0.5);
+  box-shadow: inset 2px 0 0 rgba(34, 240, 255, 0.9);
+}
+:root[data-skin="cyber"] .session-menu-btn {
+  border-radius: 0 !important;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+:root[data-skin="cyber"] .session-menu-btn:hover {
+  color: #9df0ff;
+  background: rgba(34, 240, 255, 0.14);
+}
+
+/* ===== 全面补扫（2026-12-13）：输入框 / 弹窗 / 弹层 / 小按钮 =====
+ * 逐页实测扫出来的一批「漏网」控件：搜索框、排序/分类胶囊、设置页表单、
+ * 弹窗表单、各类弹层菜单、消息区小按钮。全部并入既有语汇：
+ * 切角尺寸照旧分档（容器 10~18px、按钮 7~8px、小图标 4~5px），
+ * 描边 rgba(34,240,255,…)、深底 rgba(9,15,40,…)。 */
+
+/* --- 搜索框（首页 .catalog-search / 市场 .market-search）：胶囊 → 切角框 --- */
+:root[data-skin="cyber"] :is(.catalog-search, .market-search) {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  border: 1px solid rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.55);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+:root[data-skin="cyber"] :is(.catalog-search input, .market-search input) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* --- 排序选择（首页 .catalog-sort）：胶囊 → 切角键 --- */
+:root[data-skin="cyber"] :is(.catalog-sort-trigger, .catalog-sort select) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border-color: rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.55);
+}
+:root[data-skin="cyber"] :is(.catalog-sort-trigger:hover, .catalog-sort-trigger.open, .catalog-sort select:hover) {
+  border-color: rgba(34, 240, 255, 0.6);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.55);
+}
+
+/* --- 表单输入（设置页行内、弹窗 modal-field / channel-form）：10px 圆角 → 切角 --- */
+:root[data-skin="cyber"] :is(.setting-row input:not([type="checkbox"]):not([type="radio"]), .setting-row select, .setting-row textarea, .modal-field input, .modal-field textarea, .modal-field select, .channel-form input, .channel-form select) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border-color: rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.55);
+}
+:root[data-skin="cyber"] :is(.setting-row input:not([type="checkbox"]):not([type="radio"]), .setting-row select, .setting-row textarea, .modal-field input, .modal-field textarea, .modal-field select, .channel-form input, .channel-form select):focus {
+  border-color: rgba(34, 240, 255, 0.65);
+  box-shadow: inset 0 0 12px -6px rgba(34, 240, 255, 0.55);
+}
+
+/* --- 设置页：返回键、区段导航、行卡片圆角 --- */
+:root[data-skin="cyber"] .page-back {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border-color: rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.55);
+}
+:root[data-skin="cyber"] .page-back:hover {
+  border-color: rgba(34, 240, 255, 0.6);
+  color: var(--text);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.55);
+}
+:root[data-skin="cyber"] :is(.settings-nav button, .settings-nav a) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border: 1px solid rgba(34, 240, 255, 0.18);
+  background-color: rgba(9, 15, 40, 0.4);
+}
+:root[data-skin="cyber"] :is(.settings-nav button, .settings-nav a):hover {
+  border-color: rgba(34, 240, 255, 0.55);
+  color: var(--text);
+}
+:root[data-skin="cyber"] .settings-nav button.active {
+  border-color: rgba(34, 240, 255, 0.7);
+  background-color: rgba(16, 24, 62, 0.9);
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.45);
+  box-shadow: inset 0 -2px 0 rgba(34, 240, 255, 0.9);
+}
+/* 行卡片首/末行自带的 13px 圆角：卡片本体已切角，行上不留圆角碎块。 */
+:root[data-skin="cyber"] .settings-card .setting-row {
+  border-radius: 0;
+}
+
+/* --- 消息区小按钮（复制 / 会话菜单 / 附件芯片操作）：小切角，悬停青光 --- */
+:root[data-skin="cyber"] :is(.copy-button, .attachment-chip-action) {
+  border-radius: 0 !important;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+:root[data-skin="cyber"] :is(.copy-button, .attachment-chip-action):hover {
+  background: rgba(34, 240, 255, 0.14);
+  color: #9df0ff;
+}
+:root[data-skin="cyber"] .attachment-chip-action.remove:hover {
+  background: rgba(255, 47, 160, 0.22);
+  color: #ffd0e8;
+}
+:root[data-skin="cyber"] .session-more {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+:root[data-skin="cyber"] .session-more:hover {
+  background: rgba(34, 240, 255, 0.08);
+  color: #9df0ff;
+}
+/* 执行轨迹折叠行：整行文字钮不切角（940px 宽的行长条切角不成形），
+   用悬停青底 + 提亮表达「可点」，与列表项的悬停语汇一致。 */
+:root[data-skin="cyber"] :is(.run-trace-head, .run-tool-head):hover {
+  background: rgba(34, 240, 255, 0.06);
+}
+
+/* --- 弹窗（.modal）：18px 圆角 → 卡片同款切角 ---
+ * 弹窗表单里会开模型下拉（.modal-field .picker-pop），clip-path 直接上弹窗
+ * 会把弹层裁掉——和 composer-pair 同一技法：本体不裁，轮廓走 ::before。 */
+:root[data-skin="cyber"] .modal {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-skin="cyber"] .modal::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(34, 240, 255, 0.35);
+  background-color: rgba(11, 17, 46, 0.94);
+  box-shadow: inset 0 0 28px -14px rgba(34, 240, 255, 0.55);
+  clip-path: polygon(
+    18px 0,
+    100% 0,
+    100% calc(100% - 18px),
+    calc(100% - 18px) 100%,
+    0 100%,
+    0 18px
+  );
+}
+
+/* --- 弹层菜单（模型下拉 / 权限 / 思考档 / 会话菜单）：12~14px 圆角 → 切角 ---
+ * 弹层自身没有后代越界问题，直接上 clip-path。 */
+:root[data-skin="cyber"] :is(.picker-pop, .permission-menu, .thinking-menu, .session-menu) {
+  --cy-cut: 10px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.35);
+  background-color: rgba(11, 17, 46, 0.95);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+:root[data-skin="cyber"] :is(.menu-item, .session-menu-item) {
+  border-radius: 0 !important;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+:root[data-skin="cyber"] :is(.menu-item, .session-menu-item):hover {
+  background: rgba(34, 240, 255, 0.1);
+}
+:root[data-skin="cyber"] .menu-item.selected {
+  background: rgba(34, 240, 255, 0.16);
+  color: #9df0ff;
+}
+
+/* --- 设置卡的模型选择器弹层：卡片本体切角会裁掉它（弹层从卡内行里弹出）---
+ * .settings-card 单独换成 composer-pair 的伪元素技法：本体不裁，
+ * 轮廓（描边 + 深底 + 切角）挪到 ::before；::after 的角部霓虹线几何不变。 */
+:root[data-skin="cyber"] .settings-card {
+  border-color: transparent !important;
+  clip-path: none;
+  background-color: transparent !important;
+}
+:root[data-skin="cyber"] .settings-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid rgba(34, 240, 255, 0.3);
+  background-color: rgba(11, 17, 46, 0.8);
+  clip-path: polygon(
+    18px 0,
+    100% 0,
+    100% calc(100% - 18px),
+    calc(100% - 18px) 100%,
+    0 100%,
+    0 18px
+  );
+}
+
+/* --- 市场页：排序/分类胶囊 → 切角键（与 market-tab 同一语汇） --- */
+:root[data-skin="cyber"] :is(.market-sort-item, .market-category) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+  border-color: rgba(34, 240, 255, 0.22);
+  background-color: rgba(8, 13, 36, 0.55);
+  background-image: linear-gradient(180deg, rgba(34, 240, 255, 0.06), transparent 70%);
+}
+:root[data-skin="cyber"] :is(.market-sort-item, .market-category):hover {
+  border-color: rgba(34, 240, 255, 0.55);
+  background-color: rgba(16, 24, 62, 0.75);
+  color: var(--text);
+}
+:root[data-skin="cyber"] :is(.market-sort-item.active, .market-category.active) {
+  border-color: rgba(34, 240, 255, 0.75);
+  background-color: rgba(16, 24, 62, 0.92);
+  color: var(--text);
+  text-shadow: 0 0 12px rgba(34, 240, 255, 0.45);
+  box-shadow: inset 0 -2px 0 rgba(34, 240, 255, 0.9);
+}
+:root[data-skin="cyber"] :is(.market-sort-item, .market-category):focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px rgba(34, 240, 255, 0.6);
+}
+:root[data-skin="cyber"] :is(.market-search-clear, .market-category-arrow) {
+  border-radius: 0 !important;
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+/* --- 行内文字钮（帮助页「写邮件」、空态「清空」等 .link 按钮）：
+ * 浏览器默认按钮底在赛博皮肤下是一块灰斑；收成纯文字霓虹链接。 --- */
+:root[data-skin="cyber"] button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #7de8ff;
+}
+:root[data-skin="cyber"] button.link:hover {
+  color: #eafdff;
+  text-decoration: underline;
+  text-shadow: 0 0 10px rgba(34, 240, 255, 0.45);
+}
+
+/* ===== 右上角控件簇（反馈/设置/换肤/语言）：赛博 HUD 控制台键 =====
+ * 基础皮肤里这三枚是透明底图标钮、只在 hover 浮出轮廓，读起来像普通 App 图标钮；
+ * 这里统一成控制台实体键：暗底 + 青描边 + 斜向扫描纹（与主 CTA 同一语汇），
+ * 字形霓虹青带辉光。字形辉光用 svg 上的 drop-shadow：按钮自身加 filter/外发光
+ * 会被 clip-path 裁掉（同焦点态一律用 inset 的道理）。
+ * 选中/展开态（设置页开着、皮肤下拉展开）读作「这枚亮着」：青底加亮 + 白字形。 */
+:root[data-skin="cyber"] :is(.tab-feedback, .tab-settings, .tab-lang, .skin-trigger) {
+  border: 1px solid rgba(34, 240, 255, 0.3);
+  background-color: rgba(9, 15, 40, 0.6);
+  background-image:
+    repeating-linear-gradient(135deg, rgba(34, 240, 255, 0.05) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, rgba(34, 240, 255, 0.08), transparent 62%);
+  color: #9df3ff;
+}
+:root[data-skin="cyber"] :is(.tab-feedback, .tab-settings, .skin-trigger) svg {
+  filter: drop-shadow(0 0 4px rgba(34, 240, 255, 0.55));
+}
+/* EN：等宽字体 + 加字距，终端味儿。 */
+:root[data-skin="cyber"] .tab-lang {
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 8px rgba(34, 240, 255, 0.55);
+}
+/* hover：描边提亮 + 内发光，字形转亮白青、辉光加强。 */
+:root[data-skin="cyber"] :is(.tab-feedback, .tab-settings, .tab-lang, .skin-trigger):hover:not(:disabled) {
+  border-color: rgba(120, 244, 255, 0.75);
+  color: #e6fdff;
+  box-shadow: inset 0 0 14px -4px rgba(34, 240, 255, 0.6);
+}
+:root[data-skin="cyber"] :is(.tab-feedback, .tab-settings, .skin-trigger):hover:not(:disabled) svg {
+  filter: drop-shadow(0 0 6px rgba(120, 244, 255, 0.8));
+}
+:root[data-skin="cyber"] .tab-lang:hover:not(:disabled) {
+  text-shadow: 0 0 10px rgba(120, 244, 255, 0.85);
+}
+/* 亮着：设置页当前打开 / 皮肤下拉展开。 */
+:root[data-skin="cyber"] .tab-settings.active,
+:root[data-skin="cyber"] .skin-trigger[aria-expanded="true"] {
+  border-color: rgba(34, 240, 255, 0.8);
+  background-color: rgba(34, 240, 255, 0.16);
+  background-image:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, rgba(34, 240, 255, 0.18), transparent 66%);
+  color: #fff;
+  box-shadow: inset 0 0 16px -6px rgba(34, 240, 255, 0.7);
+}
+
+/* ===== 补扫二（2026-12-14）：侧栏搜索框 / 弹层容器 / 任务面板 / 语音胶囊 等漏网控件 =====
+ * 静态对账（源码全部 className × 皮肤选择器）扫出的第二批「长得原生」的控件。
+ * 语汇不变：切角画轮廓、青描边 rgba(34,240,255,…)、深底 rgba(9,15,40,…)；
+ * 分档：搜索框/弹层 8px、行与选项 7px、小按钮 6px、徽标与碎件 4–5px。
+ * 只动外观（圆角/描边/底色/发光），不动布局属性——绝对定位与尺寸交给基础 CSS。
+ */
+
+/* --- 搜索框：侧栏「搜索对话」+ 概览页 search-input：圆角 8/10px → 切角 8px --- */
+:root[data-skin="cyber"] :is(.session-search, .search-input) {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.55);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+:root[data-skin="cyber"] :is(.session-search:focus-within, .search-input:focus) {
+  border-color: rgba(34, 240, 255, 0.6);
+  box-shadow: inset 0 0 14px -6px rgba(34, 240, 255, 0.55);
+}
+:root[data-skin="cyber"] .session-search input { border-radius: 0; }
+:root[data-skin="cyber"] .session-search-clear {
+  --cy-cut: 4px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .session-search-clear:hover {
+  background: rgba(34, 240, 255, 0.14);
+  color: #9df0ff;
+}
+
+/* --- 弹层容器：下拉菜单（菜单面板 / 皮肤菜单）：圆角 → 切角，描边提亮 --- */
+:root[data-skin="cyber"] :is(.menu-panel, .skin-menu) {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 0 24px -12px rgba(34, 240, 255, 0.35);
+  clip-path: polygon(
+    var(--cy-cut) 0,
+    100% 0,
+    100% calc(100% - var(--cy-cut)),
+    calc(100% - var(--cy-cut)) 100%,
+    0 100%,
+    0 var(--cy-cut)
+  );
+}
+:root[data-skin="cyber"] :is(.skin-option, .runtime-option) {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .skin-option:hover { background: rgba(34, 240, 255, 0.08); }
+:root[data-skin="cyber"] .skin-option.is-active {
+  background: rgba(34, 240, 255, 0.12);
+  color: #e6fdff;
+}
+
+/* --- 任务面板：行 / 关闭钮 / 徽标 --- */
+:root[data-skin="cyber"] .jobs-row {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .jobs-row:hover {
+  background: rgba(34, 240, 255, 0.05);
+}
+:root[data-skin="cyber"] .jobs-close {
+  --cy-cut: 6px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .jobs-close:hover {
+  border-color: rgba(34, 240, 255, 0.6);
+  color: #9df0ff;
+}
+:root[data-skin="cyber"] .jobs-badge {
+  --cy-cut: 4px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+
+/* --- 小按钮群：跳到底部 / 侧栏开关 / 关闭 / 灯箱导航 / 日志跟随 --- */
+:root[data-skin="cyber"] :is(.jump-bottom, .job-tail-follow, .error-banner-close, .image-lightbox-nav, .image-lightbox-zoom) {
+  --cy-cut: 6px;
+  border-radius: 0 !important;
+  border: 1px solid rgba(34, 240, 255, 0.28);
+  background-color: rgba(9, 15, 40, 0.6);
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] :is(.jump-bottom, .job-tail-follow, .error-banner-close, .image-lightbox-nav, .image-lightbox-zoom):hover {
+  border-color: rgba(34, 240, 255, 0.6);
+  color: #9df0ff;
+  box-shadow: inset 0 0 12px -4px rgba(34, 240, 255, 0.55);
+}
+
+/* --- 语音与排队胶囊：999px 药丸 → 切角 --- */
+:root[data-skin="cyber"] .composer-voice {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .composer-asr-pill {
+  --cy-cut: 5px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .composer-queue {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+
+/* --- 选项片与色块选择：cron 预设 / 设置 chip / agent 颜色 --- */
+:root[data-skin="cyber"] :is(.cron-preset, .setting-chip, .agent-color-choice) {
+  --cy-cut: 6px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] :is(.cron-preset, .setting-chip):hover {
+  border-color: rgba(34, 240, 255, 0.6);
+  color: #9df0ff;
+}
+
+/* --- 导出对话框：范围药丸 6px 切角、自定义输入 7px 切角 --- */
+:root[data-skin="cyber"] .export-pill {
+  --cy-cut: 6px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+:root[data-skin="cyber"] .export-pill:has(input:checked) {
+  border-color: rgba(34, 240, 255, 0.6);
+  background-color: rgba(34, 240, 255, 0.1);
+}
+:root[data-skin="cyber"] .export-custom input {
+  --cy-cut: 7px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+
+/* --- 设置保存条：13px 圆角 → 9px 切角 --- */
+:root[data-skin="cyber"] .settings-savebar {
+  --cy-cut: 9px;
+  border-radius: 0 !important;
+  border-color: rgba(34, 240, 255, 0.28);
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}
+
+/* --- 归档开关与横幅类：只收圆角、描边不变（语义色保留） --- */
+:root[data-skin="cyber"] .archived-toggle:hover {
+  color: #9df0ff;
+  text-shadow: 0 0 8px rgba(34, 240, 255, 0.5);
+}
+:root[data-skin="cyber"] :is(.error-banner, .channel-warning, .channel-error, .schedule-error, .help-faq, .help-diag) {
+  --cy-cut: 8px;
+  border-radius: 0 !important;
+  clip-path: polygon(var(--cy-cut) 0, 100% 0, 100% calc(100% - var(--cy-cut)), calc(100% - var(--cy-cut)) 100%, 0 100%, 0 var(--cy-cut));
+}

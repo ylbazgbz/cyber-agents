@@ -1,0 +1,38 @@
+/*
+ * 随包字体（只有「赛博霓虹」皮肤用，见 skin-cyber.css 的字体令牌）。
+ *
+ * 为什么自己带：平台其它皮肤走系统 UI 字体；赛博皮肤的辨识度一半来自字形，
+ * 不能依赖用户机器装没装。都是 SIL OFL 开源字体，只带拉丁子集，woff2 共约 57KB：
+ *   - Orbitron    标题 / 数字（几何科技感，可变字体，声明 700–900 两档）
+ *   - Rajdhani    正文 / 按钮（400 / 600 / 700 三档）
+ * 中文不随包：两套英文字体都没有中文字形，回落系统 Noto Sans CJK SC → PingFang SC。
+ * 字体只在 `:root[data-skin="cyber"]` 下被引用，换回别的皮肤不会加载进渲染路径。
+ */
+@font-face {
+  font-family: "Orbitron";
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url("./fonts/Orbitron.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/Rajdhani-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./fonts/Rajdhani-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Rajdhani";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/Rajdhani-700.woff2") format("woff2");
+}

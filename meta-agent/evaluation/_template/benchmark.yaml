@@ -1,0 +1,33 @@
+# Copy this directory to create a new Benchmark:
+#   evaluation/<benchmark-name>/benchmark.yaml
+#
+# Once it is set up, run a baseline with it first and confirm it really separates good from bad (one that
+# does not separate anything is pointless), then set frozen to true. Any Benchmark used for version
+# comparison must be true.
+
+name: <benchmark-name>
+version: 1
+frozen: false
+description: <one line on which capability this Benchmark measures>
+
+evaluator:
+  type: deterministic          # deterministic | semantic | mixed
+  script: evaluation/<benchmark-name>/check.py   # prints a single line of JSON, see ../README.md
+  # semantic / mixed also need:
+  # model: <review model>
+  # weights: {<dimension>: <weight>}    # weights sum to 1
+  # note: repeated scoring fluctuates by about ±N points
+
+tasks:
+  - id: <task id>
+    weight: 1
+    check: <deterministic check name, see the "Available checks" table in ../README.md>
+    # when you need real output rather than a plain check, use:
+    # prompt: <fixed task, the same every time>
+    # seed: <fixed seed>
+
+promotion:
+  minDelta: 3                  # the average must rise by at least this much
+  minScore: 75                 # absolute floor
+  maxAllowedTaskRegression: 2  # max regression allowed on one task
+  requireNoDeterministicFailure: true

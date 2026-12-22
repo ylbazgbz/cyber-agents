@@ -1,0 +1,25 @@
+# Self-evolution intake criterion: intake.yaml must genuinely finish triage.
+#
+# Five triggers (runtime error / successful experience / long-running observation / new user requirement /
+# learning a practice) converge into the same thing here, so it has only four fields. Miss any one of them and
+# the baseline and re-measurement that follow have nothing to stand on — that is why this step exists.
+# The criterion checks one thing only: whether this round can write a like-for-like before/after comparison;
+# if it cannot, that belongs to self-maintain.
+name: intake_complete
+description: "Self-evolution intake: which trigger this round is, where the evidence is, what gets falsified, what counts as success"
+evidence:
+  - intake.yaml
+pass_when:
+  - intake.yaml states this round's trigger type explicitly, one of error / experience / observation / requirement / learn
+    (learn = learning a practice, after which the Agent gets a class of tasks right and can write the before/after
+    comparison for what it got wrong or could not do)
+  - every conclusion points at a concrete source (file path and line number, command output, commit, trace path, or
+    the time window of the runtime data) rather than an impression
+  - exactly one falsifiable hypothesis is stated, phrased as "change X, and metric/behaviour Y goes from A to B",
+    so a later re-measurement can kill it
+  - this round's acceptance criterion is stated and matches the observable B in the hypothesis (not unfalsifiable
+    wording such as "looks better")
+  - it spells out what serves as the baseline — error trigger = necessarily reproduces before the change,
+    experience/observation trigger = the current metric value, requirement trigger = the existing relevant
+    behaviour, learn trigger = the record of the same class of task being done wrong or not done before the change
+  - verified facts, inferences and unknowns are kept apart; no guess is written up as a conclusion

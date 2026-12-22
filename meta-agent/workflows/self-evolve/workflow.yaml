@@ -1,0 +1,119 @@
+spec: 3
+name: self-evolve
+description: >-
+  The one and only self-evolution workflow. The sole criterion for choosing it: this round can write a
+  like-for-like before/after comparison — if it can, come here.
+  Covers five triggers: runtime error / successful experience / long-running observation / new user requirement /
+  learning a practice (afterwards the Agent gets a class of tasks right where before it got it wrong or could not
+  do it at all). The five differ only at the entrance step (different ways of gathering evidence) and all converge
+  into the same intake.yaml, after which they share one trunk:
+  material facts only, with no comparison to write, go to self-maintain (new asset / new knowledge entry /
+  deterministic defect fix).
+  Record the baseline → draft the plan → plan review → change → platform self-check → like-for-like
+  re-measurement → change review → commit.
+  The writeset is drawn by the diff the change review signs off when it passes (writeset: panel); the platform's
+  per-step fence re-checks it, and stepping outside it fails the run.
+  When a review does not pass, this round's changes are rolled back in place (tracked files restored from HEAD,
+  new files moved to a quarantine directory, history untouched).
+inputs: [goal, success_criteria, trigger]
+writeset: panel
+units:
+  # Triage (entrance): decide whether this round is an error / experience / observation / requirement / learning
+  # a practice trigger, gather evidence by type, and hand over one unified intake.yaml — trigger type, evidence
+  # sources, one falsifiable hypothesis, acceptance criteria.
+  # The five triggers differ up to here and no further; later steps no longer look at the trigger type.
+  - id: intake
+    skill: self-improve
+    outputs: [intake.yaml]
+    criteria: intake_complete
+    retry: 1
+    branch: { pass: baseline }
+
+  # Baseline: fix the ruler and score before anything changes. No baseline, no such thing as "it got better".
+  - id: baseline
+    skill: evaluate
+    outputs: [baseline.yaml]
+    criteria: evidence_grounded
+    retry: 1
+    branch: { pass: plan }
+
+  # Plan: which files change, how, how it gets verified, how it rolls back. A bad plan has to be stopped here.
+  - id: plan
+    skill: plan
+    outputs: [plan.yaml]
+    criteria: plan_sound
+    retry: 1
+    branch: { pass: plan_review }
+
+  # Plan review: there is no diff yet, so the reviewers read the plan itself as written to disk. Failing sends it
+  # back to the plan, at most 2 times.
+  - id: plan_review
+    judge: panel
+    panel:
+      min_approvals: 2
+      cross_agent: true
+      max_backtracks: 2
+      reviewers:
+        - { name: Plan soundness, focus: "does the plan really close the gap intake identified; are the files to change, the verification and the rollback spelled out clearly" }
+        - { name: Risk and scope, focus: "does the plan go beyond this round's scope; does it break existing contracts; is there a smaller way to do it" }
+        - { name: Evidence and verification, focus: "does the verification really prove the hypothesis holds or is falsified; does the plan contain facts that were never checked" }
+    branch: { pass: change, fail: plan }
+
+  # Implementation: change strictly as the reviewed plan says, keep the change minimal, no opportunistic refactoring.
+  - id: change
+    skill: build
+    outputs: [change.yaml]
+    criteria: change_consistent
+    retry: 1
+    branch: { pass: verify, fail: rollback }
+
+  # Platform self-check: typecheck + test run by the platform, exit code read by the platform — the only green
+  # light that does not rest on the Agent's own say-so.
+  - id: verify
+    run: platform check tests_pass
+    branch: { pass: eval, fail: change }
+
+  # Like-for-like re-measurement: re-measure the candidate with the baseline's ruler and report "hypothesis
+  # holds / falsified / not enough evidence".
+  # Being falsified does not mean spinning in place — hand it to the next step to sort out rework or wrap-up.
+  - id: eval
+    skill: evaluate
+    outputs: [eval.yaml]
+    criteria: evidence_grounded
+    retry: 1
+    branch: { pass: review }
+
+  # Change review: a cross-Agent panel reads the real diff and answers only "can this step pass"; when it passes
+  # it signs off on the diff it read as the committable range.
+  - id: review
+    judge: panel
+    panel:
+      min_approvals: 3
+      cross_agent: true
+      max_diff_chars: 200000
+      max_backtracks: 1
+      reviewers:
+        - { name: Correctness and contracts, focus: "does it really close the gap intake identified; are the failure paths correct; does it break existing contracts" }
+        - { name: Regression and scope, focus: "is there a regression risk; does the change go beyond the scope the plan declares; is there unrelated refactoring" }
+        - { name: Evidence and tests, focus: "is this a like-for-like before/after comparison; is the new behaviour covered by tests; are there optimistic claims that were never falsified" }
+    branch: { pass: commit, fail: rollback }
+
+  # Rollback: a built-in platform command. It reverts only paths that went dirty after the run started (tracked
+  # files restored from HEAD, new files moved to a quarantine directory rather than deleted, history untouched).
+  - id: rollback
+    run: platform rollback
+    branch: { pass: report }
+
+  # Commit: stage only the writeset the panel signed off; the platform's per-step fence re-checks it afterwards —
+  # every committed file must sit inside the writeset, and stepping outside it fails the run.
+  - id: commit
+    run: 'platform commit --message "self-evolve: self-evolution (panel-signed writeset)"'
+    branch: { pass: report }
+
+  # Report: verdict + evidence + leftovers; a run that went through rollback must state "rolled back, nothing
+  # committed".
+  - id: report
+    skill: experience-log
+    outputs: [report.yaml]
+    criteria: report_complete
+    terminal: true

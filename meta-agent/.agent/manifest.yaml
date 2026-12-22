@@ -1,0 +1,5 @@
+name: meta-agent
+description: "Cyber Agents: warmly and eagerly explains platform usage; creates and operates Agents for the user, hooks up Runtimes, and runs scheduled jobs, backups and migrations"
+foundation:
+  source: meta-agent
+  source_revision: main

@@ -1,0 +1,72 @@
+/**
+ * 市场**支付视图**的样式（购买弹窗）。与 `market.css` 分开：剥掉付费时整份删掉即可。
+ * 主文件仍会 `@import` 它，所以两种构建都不需要改入口。
+ */
+
+/* ── 购买弹窗（微信扫码）────────────────────────────────────────────────
+   二维码要白底：深色主题下直接放彩色二维码，很多手机扫不出来（对比度不够）。
+   尺寸固定 200px：微信扫一扫对 ≥180px 的码识别最稳，缩放由容器负责。 */
+.market-buy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  text-align: center;
+}
+
+.market-buy-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.market-buy-price {
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+/* 收款方式选择（微信/支付宝并存时才出现）：两个按钮一行，别把二维码挤下去 */
+.market-buy-methods {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin: 4px 0 8px;
+}
+
+.market-buy-qr {
+  width: 200px;
+  height: 200px;
+  padding: 8px;
+  background: #fff;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  /* 二维码是像素艺术：缩放时插值会把细线糊掉。 */
+  image-rendering: pixelated;
+}
+
+.market-buy-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  max-width: 320px;
+}
+
+.market-buy-done {
+  margin: 0;
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.market-buy-facts {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-tertiary, var(--text-secondary));
+  flex-wrap: wrap;
+  justify-content: center;
+}

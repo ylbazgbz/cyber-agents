@@ -1,0 +1,101 @@
+spec: 3
+name: self-maintain
+description: >-
+  The one and only maintenance workflow. The sole criterion for choosing it: this round cannot write a
+  like-for-like before/after comparison — if it cannot, come here.
+  Covers three kinds of incoming work: new asset (create) / material facts (learn) / deterministic defect (repair).
+  Anything that can write a comparison (learning a practice, raising the success rate, fixes for repeated
+  failures, new user requirements) goes to self-evolve.
+  The three differ only at the entrance step — different ways of gathering evidence (create = goal and blast
+  radius, learn = external source and how it differs, repair = reproduces before the change) — and all converge
+  into the same intake.yaml, after which they share one trunk:
+  draft plan → plan review → change → platform self-check → change review → commit → report.
+  The writeset is drawn by the diff the change review signs off when it passes (writeset: panel); the platform's
+  per-step fence re-checks it, and stepping outside it fails the run.
+  When a review does not pass, this round's changes are rolled back in place (tracked files restored from HEAD,
+  new files moved to a quarantine directory, history untouched).
+inputs: [goal, success_criteria, kind]
+writeset: panel
+units:
+  # Triage (entrance): decide whether this round is building a new capability / learning something new / fixing
+  # a defect, gather evidence by type, and hand over one unified intake.yaml — type, evidence sources, a
+  # falsifiable claim, acceptance criteria, baseline.
+  # The three differ up to here and no further; later steps no longer look at the type.
+  - id: intake
+    skill: diagnose
+    outputs: [intake.yaml]
+    criteria: maintain_intake
+    retry: 1
+    branch: { pass: plan }
+
+  # Plan: which files change, how, how it gets verified, how it rolls back. A bad plan has to be stopped here.
+  - id: plan
+    skill: plan
+    outputs: [plan.yaml]
+    criteria: plan_sound
+    retry: 1
+    branch: { pass: plan_review }
+
+  # Plan review: there is no diff yet, so the reviewers read the plan itself as written to disk. Failing sends it
+  # back to the plan, at most 2 times.
+  - id: plan_review
+    judge: panel
+    panel:
+      min_approvals: 2
+      cross_agent: true
+      max_backtracks: 2
+      reviewers:
+        - { name: Plan soundness, focus: "does the plan really close the gap intake identified; are the files to change, the verification and the rollback spelled out clearly" }
+        - { name: Risk and scope, focus: "does the plan go beyond this round's scope; does it break existing contracts; if this is a new build or a lesson, does it duplicate an existing asset" }
+        - { name: Evidence and verification, focus: "does the verification really prove the hypothesis holds or is falsified; does the plan contain facts that were never checked" }
+    branch: { pass: change, fail: plan }
+
+  # Implementation: change strictly as the reviewed plan says, keep the change minimal, no opportunistic refactoring.
+  - id: change
+    skill: build
+    outputs: [change.yaml]
+    criteria: change_consistent
+    retry: 1
+    branch: { pass: verify, fail: rollback }
+
+  # Platform self-check: run by the platform, exit code read by the platform — the only green light that does not
+  # rest on the Agent's own say-so.
+  # With a package.json it really runs typecheck + test; an Agent asset workspace degrades to asset validation.
+  - id: verify
+    run: platform check tests_pass
+    branch: { pass: review, fail: change }
+
+  # Change review: a cross-Agent panel reads the real diff and answers only "can this step pass"; when it passes
+  # it signs off on the diff it read as the committable range.
+  - id: review
+    judge: panel
+    panel:
+      min_approvals: 2
+      cross_agent: true
+      max_diff_chars: 200000
+      max_backtracks: 1
+      reviewers:
+        - { name: Correctness and contracts, focus: "does it really close the gap intake identified; are the failure paths correct; does it break existing contracts" }
+        - { name: Regression and scope, focus: "is there a regression risk; does the change go beyond the scope the plan declares; is there unrelated refactoring" }
+        - { name: Evidence and tests, focus: "is the before/after evidence a like-for-like comparison; is the new behaviour covered by verification; are there optimistic claims that were never falsified" }
+    branch: { pass: commit, fail: rollback }
+
+  # Rollback: a built-in platform command. It reverts only paths that went dirty after the run started (tracked
+  # files restored from HEAD, new files moved to a quarantine directory rather than deleted, history untouched).
+  - id: rollback
+    run: platform rollback
+    branch: { pass: report }
+
+  # Commit: stage only the writeset the panel signed off; the platform's per-step fence re-checks it afterwards —
+  # every committed file must sit inside the writeset, and stepping outside it fails the run.
+  - id: commit
+    run: 'platform commit --message "self-maintain: maintain this Agent''s capabilities (panel-signed writeset)"'
+    branch: { pass: report }
+
+  # Report: verdict + evidence + what got captured; a run that went through rollback must state "rolled back,
+  # nothing committed".
+  - id: report
+    skill: experience-log
+    outputs: [report.yaml]
+    criteria: report_complete
+    terminal: true

@@ -1,0 +1,28 @@
+# Maintenance intake criterion: intake.yaml must genuinely finish triage.
+#
+# Three kinds of incoming work (new asset / missing facts / deterministic defect) converge into the same thing
+# here, so it has only a few fields. Miss any one of them and the plan and verification that follow have
+# nothing to stand on — that is why this step exists.
+# The criterion checks one thing only: whether this round can write a like-for-like before/after comparison;
+# if it can, that belongs to self-evolve (learning a practice included).
+name: maintain_intake
+description: "Maintenance intake: which kind of work this round is, where the evidence is, what must be proven, what counts as success"
+evidence:
+  - intake.yaml
+pass_when:
+  - intake.yaml states this round's type explicitly, one of create / learn / repair
+  - every conclusion points at a concrete source (file path and line number, command output, commit, trace path, or a
+    link to the external source) rather than an impression
+  - repair = a reproduction record that fails before the change (command and output), pinned to a concrete location;
+    learn = a traceable external source, with the difference from this Agent's existing assets spelled out (not a
+    duplicate of them); create = acceptance criteria and blast radius spelled out (which existing behaviour it touches)
+  - it states explicitly why this round cannot write a like-for-like before/after comparison — the only criterion
+    for choosing this flow instead of self-evolve; learn can only be about missing facts (learning a practice, or
+    proving "after learning it the Agent gets it right", goes to self-evolve)
+  - this round's acceptance criterion is stated and is observable and decidable (not unfalsifiable wording such as
+    "looks better")
+  - it spells out what serves as the baseline — repair = necessarily reproduces before the change, learn = what is
+    missing now, create = what is blocking it now
+  - it explains why this round is neither of the other two types (e.g. "not learning something new, but existing
+    knowledge having gone stale"), so a mistyped round does not waste the whole flow
+  - verified facts, inferences and unknowns are kept apart; no guess is written up as a conclusion
