@@ -36,12 +36,40 @@ There is no rulebook to accept before an agent exists. You say what you want, an
 
 ## Start your team
 
+You need **Node.js 22.19+** and **git**. Clone the repo, then follow the steps for your OS:
+
 ```bash
-bash common/scripts/install.sh   # install dependencies (repo root + common/ui)
-npm start                        # serves the UI at http://localhost:8091
+git clone https://github.com/ylbazgbz/cyber-agents.git
+cd cyber-agents
 ```
 
-Requires Node.js 22.19+ and git (on Windows, run these from Git Bash or WSL).
+### Linux
+
+```bash
+bash common/scripts/install.sh   # install dependencies (repo root + common/ui)
+npm start                        # then open http://localhost:8091
+```
+
+### macOS
+
+```bash
+xcode-select --install           # git (skip if you already have it)
+# install Node.js 22.19+ from nodejs.org or with `brew install node`
+bash common/scripts/install.sh
+npm start                        # then open http://localhost:8091
+```
+
+### Windows
+
+Use **Git Bash** (installed with Git for Windows). WSL works too — install Node.js and git inside WSL.
+
+```bash
+bash common/scripts/install.sh   # run in Git Bash
+npm start                        # then open http://localhost:8091
+```
+
+If port 8091 is already in use: `API_PORT=8093 npm start` (then open http://localhost:8093). Stop with `npm stop`.
+
 Everything your team learns stays on your machine — in the repo checkout when running from source, or in `~/.cyber-agents` for release builds.
 
 Licensed under the [Apache License 2.0](LICENSE).

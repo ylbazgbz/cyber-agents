@@ -9,8 +9,19 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 # 与 common/scripts/server.mjs 的 depsFingerprint 保持一致，改了要一起改。
 # （server.sh 只是 server.mjs 的薄壳，不再自己查依赖。）
 deps_fingerprint() { # $1 目录
-  local dir="$1"
-  { cat "$dir/package.json" 2>/dev/null; printf '\0'; cat "$dir/package-lock.json" 2>/dev/null; } | sha256sum | cut -d' ' -f1
+  # 用 node 计算哈希，不依赖 GNU coreutils 的 sha256sum（macOS 默认没有）。与 server.mjs 的 depsFingerprint 逐字节一致。
+  node -e '
+    const { createHash } = require("node:crypto");
+    const { readFileSync } = require("node:fs");
+    const path = require("node:path");
+    const dir = process.argv[1];
+    const hash = createHash("sha256");
+    ["package.json", "package-lock.json"].forEach((file, index) => {
+      if (index > 0) hash.update("\0");
+      try { hash.update(readFileSync(path.join(dir, file))); } catch {}
+    });
+    process.stdout.write(hash.digest("hex"));
+  ' "$1"
 }
 
 # 显式 --include=dev：NODE_ENV=production 时 npm 会跳过 devDependencies，而 tsc 就在里面。

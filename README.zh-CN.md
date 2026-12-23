@@ -36,12 +36,40 @@
 
 ## 组建你的团队
 
+需要 **Node.js 22.19+** 和 **git**。先克隆仓库，再按你的系统执行：
+
 ```bash
-bash common/scripts/install.sh   # 安装依赖（仓库根 + common/ui）
-npm start                        # 启动，浏览器打开 http://localhost:8091
+git clone https://github.com/ylbazgbz/cyber-agents.git
+cd cyber-agents
 ```
 
-需要 Node.js 22.19+ 和 git（Windows 请在 Git Bash 或 WSL 里跑）。
-团队学到的一切都留在你的机器上——从源码跑时在仓库目录里，安装版在 `~/.cyber-agents`。
+### Linux
+
+```bash
+bash common/scripts/install.sh   # 安装依赖（仓库根 + common/ui）
+npm start                        # 然后打开 http://localhost:8091
+```
+
+### macOS
+
+```bash
+xcode-select --install           # 安装 git（已装可跳过）
+# 安装 Node.js 22.19+：官网安装包，或 `brew install node`
+bash common/scripts/install.sh
+npm start                        # 然后打开 http://localhost:8091
+```
+
+### Windows
+
+用 **Git Bash**（安装 Git for Windows 时自带）；WSL 也可以（需在 WSL 里装好 Node.js 和 git）。
+
+```bash
+bash common/scripts/install.sh   # 在 Git Bash 里运行
+npm start                        # 然后打开 http://localhost:8091
+```
+
+8091 被占用就换一个端口：`API_PORT=8093 npm start`（然后打开 http://localhost:8093）。停止：`npm stop`。
+
+团队学到的一切都留在你的机器上——从源码跑在仓库目录里，安装版在 `~/.cyber-agents`。
 
 基于 [Apache License 2.0](LICENSE) 开源。
