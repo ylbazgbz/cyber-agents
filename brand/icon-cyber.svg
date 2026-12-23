@@ -4,7 +4,7 @@
     brand/icon.svg），只换材质——深蓝底、青霓虹水滴、发光描边，外加一条沿心跳线穿过水滴的电弧。
     这是静态帧（电弧不出现）。动效在 common/ui/src/components/brand-mark.tsx（CyberMark）
     + skin-cyber.css 的 cy-brand-bolt / cy-brand-flash / cy-brand-ripple 三个关键帧里。
-    桌面图标 / favicon / 安装包仍由 brand/icon.svg 派生，不跟着换。
+    桌面图标 / favicon / 安装包已改由 brand/icon.svg 派生（同一张图，两处保持同步）。
   -->
   <defs>
     <linearGradient id="plate" x1="0" y1="0" x2=".85" y2="1">

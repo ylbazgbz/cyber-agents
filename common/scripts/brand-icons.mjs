@@ -26,13 +26,16 @@ async function loadSharp() {
   try {
     return (await import('sharp')).default;
   } catch {
-    // 根 package.json 没有 sharp；website 里有（astro 自带依赖），直接按文件路径导入。
-    const fallback = join(repo, 'website/node_modules/sharp/lib/index.js');
-    if (!existsSync(fallback)) {
-      console.error('找不到 sharp：请先在 website/ 下 `npm install`');
-      process.exit(2);
+    // 根 package.json 没有 sharp；官网里有（astro 自带依赖），或者用 SHARP_MODULE 指一个已装好的。
+    const candidates = [
+      process.env.SHARP_MODULE,
+      join(repo, 'website/node_modules/sharp/lib/index.js'),
+    ].filter(Boolean);
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return (await import(pathToFileURL(candidate).href)).default;
     }
-    return (await import(pathToFileURL(fallback).href)).default;
+    console.error('找不到 sharp：请在 website/ 下 `npm install`，或设 SHARP_MODULE=<sharp/lib/index.js 的路径>');
+    process.exit(2);
   }
 }
 const sharp = await loadSharp();
@@ -138,11 +141,13 @@ await put(iconSvg, 64, join(repo, 'common/desktop/resources/trayColor@2x.png'));
 // 3) 平台 UI（vite 直接把 public/ 拷进 dist）
 copy(join(repo, 'common/ui/public/favicon.ico'), ico(await map([16, 32, 48])));
 await put(iconSvg, 180, join(repo, 'common/ui/public/apple-touch-icon.png'));
-// 4) 官网
-copy(join(repo, 'website/public/favicon.svg'), iconSmallSvg);
-await put(iconSvg, 180, join(repo, 'website/public/apple-touch-icon.png'));
+// 4) 官网（官网是独立仓库，不在这个开源仓里；存在才写）
+if (existsSync(join(repo, 'website'))) {
+  copy(join(repo, 'website/public/favicon.svg'), iconSmallSvg);
+  await put(iconSvg, 180, join(repo, 'website/public/apple-touch-icon.png'));
+}
 
-console.log(`品牌图标已生成（主图 brand/icon.svg；≤${SMALL_MAX}px 用 brand/icon-small.svg）`);
+console.log(`品牌图标已生成（主图 brand/icon.svg，赛博霓虹材质；≤${SMALL_MAX}px 用 brand/icon-small.svg）`);
 console.log('  common/desktop/resources/{icon.png 1024, icon.ico, icon.icns, tray.ico, trayTemplate.png, trayTemplate@2x.png, trayColor.png, trayColor@2x.png}');
 console.log('  common/ui/public/{favicon.ico, apple-touch-icon.png}');
-console.log('  website/public/{favicon.svg, apple-touch-icon.png}');
+if (existsSync(join(repo, 'website'))) console.log('  website/public/{favicon.svg, apple-touch-icon.png}');

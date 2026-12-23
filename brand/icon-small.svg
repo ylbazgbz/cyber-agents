@@ -1,1 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><mask id="m"><rect width="96" height="96" fill="#000"/><path d="M48 6C48 6 74 35 74 53A26 26 0 1 1 22 53C22 35 48 6 48 6Z" fill="#fff"/><path d="M24 53H36L43 39L50 68L57 53H72" fill="none" stroke="#000" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></mask><rect width="96" height="96" rx="22.5" fill="#F97316"/><rect width="96" height="96" rx="22.5" fill="#fff" mask="url(#m)"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <!--
+    ≤48px variant of brand/icon.svg: rim, ripples and glow are dropped; the droplet is enlarged and
+    the heartbeat thickened so the mark still reads at 16/24/32px. Same cyber material as the main icon.
+  -->
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2=".85" y2="1">
+      <stop offset="0" stop-color="#12204e"/>
+      <stop offset=".55" stop-color="#0a1030"/>
+      <stop offset="1" stop-color="#05081c"/>
+    </linearGradient>
+    <linearGradient id="drop" x1=".15" y1="0" x2=".65" y2="1">
+      <stop offset="0" stop-color="#e8ffff"/>
+      <stop offset=".45" stop-color="#22f0ff"/>
+      <stop offset="1" stop-color="#0b86c8"/>
+    </linearGradient>
+    <mask id="m">
+      <rect width="96" height="96" fill="#000"/>
+      <path d="M48 6C48 6 74 35 74 53A26 26 0 1 1 22 53C22 35 48 6 48 6Z" fill="#fff"/>
+      <path d="M24 53H36L43 39L50 68L57 53H72" fill="none" stroke="#000" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="96" height="96" rx="22.5" fill="url(#plate)"/>
+  <rect width="96" height="96" rx="22.5" fill="url(#drop)" mask="url(#m)"/>
+</svg>
