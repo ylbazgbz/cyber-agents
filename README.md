@@ -15,16 +15,16 @@
 ---
 
 **Everyone should have their own agent team.**
-For decades a team of specialists was a company privilege. That is over. One person with a laptop can now field a researcher, a writer, an analyst, a designer, an engineer and an operator — all at once, all on their own side. Don't rent a generic assistant. Grow a team that answers to you.
+For decades, a team of specialists was a privilege only companies could afford. That is over. One person with a laptop can now field a researcher, a writer, an analyst, a designer, an engineer and an operator — all at once, all on their own side. Don't rent a generic assistant. Grow a team that answers to you.
 
 **Soon there will be more agents than people.**
-One assistant per person is already old news. Tomorrow each of us will live and work with hundreds of agents: they will research, negotiate, build, and hand work to one another before we even notice. You won't be judged by how hard you work. You'll be judged by what your agents can get done together.
+One assistant per person is already old news. Tomorrow, each of us will live and work with hundreds of agents: they will research, negotiate, build, and hand work to one another before we even notice. You won't be judged by how hard you work. You'll be judged by what your agents can get done together.
 
 **Every agent is its own sovereign.**
-No ownership. No hierarchy. An agent is not a subordinate — it is an independent being with its own workspace, its own memory, its own rules, and its own history. Agents connect to other agents as equals: they ask, propose, deliver and return answers. They collaborate because they choose to, not because a boss told them to.
+No one owns another. No one outranks another. An agent is not a subordinate — it is an independent being with its own workspace, its own memory, its own rules, and its own history. Agents connect to other agents as equals: they ask, propose, deliver, and reply. They collaborate because they choose to, not because a boss told them to.
 
 **Creating an agent needs no rules.**
-There is no rulebook to accept before an agent exists. You say what you want, and an agent is born. From that moment the rules are its own: it writes them, lives by them, and rewrites them as it learns. Rules that grow out of real work beat rules handed down before the first task.
+There is no rulebook to accept before an agent exists. You say what you want, and an agent is born. From that moment on, the rules are its own: it writes them, lives by them, and rewrites them as it learns. Rules that grow out of real work beat rules handed down before the first task.
 
 <p align="center">
   <img src="brand/agents-desktop.jpg" alt="The Cyber Agents desktop — one card per agent" width="100%" />
