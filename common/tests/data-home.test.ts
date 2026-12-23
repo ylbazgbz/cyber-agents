@@ -234,6 +234,40 @@ describe("prepareDataDir", () => {
     expect((await git(["log", "--format=%s"])).stdout).toContain("update meta-agent from template");
   });
 
+  it("模板带进来、却还没登记进 git 的模板文件不挡跟随模板（criteria/ 2026-12-23 补回）", async () => {
+    const data = path.join(tmp, "data");
+    await prepareDataDir(layoutAt(data), repoRoot, () => {});
+    const live = path.join(data, "agents", "meta-agent");
+    const git = (args: string[]): Promise<{ stdout: string }> => execFileAsync("git", args, { cwd: live });
+    // 旧版白名单漏掉 `criteria/`，模板带的判据 yaml 落在副本里却没进 git（`?? criteria/…`）。
+    await mkdir(path.join(repoRoot, "meta-agent", "criteria"), { recursive: true });
+    await writeFile(path.join(repoRoot, "meta-agent", "criteria", "intake_complete.yaml"), "pass_when: [a]\n");
+    await mkdir(path.join(live, "criteria"), { recursive: true });
+    await writeFile(path.join(live, "criteria", "intake_complete.yaml"), "pass_when: [a]\n");
+
+    // 平台发新版：模板改了 agent.md。副本里那份未跟踪文件与模板逐字一致，不算「别人写的」。
+    await writeFile(path.join(repoRoot, "meta-agent", "agent.md"), "# meta v2\n");
+    await prepareDataDir(layoutAt(data), repoRoot, () => {});
+
+    expect(await readFile(path.join(live, "agent.md"), "utf8")).toBe("# meta v2\n");
+    // 跟完以后工作区干净，判据也登记进了 git。
+    expect((await git(["status", "--porcelain"])).stdout.trim()).toBe("");
+    expect((await git(["ls-files", "criteria"])).stdout.trim()).toBe("criteria/intake_complete.yaml");
+  });
+
+  it("未跟踪文件与模板内容不同时仍算本地改动——不跟随模板", async () => {
+    const data = path.join(tmp, "data");
+    await prepareDataDir(layoutAt(data), repoRoot, () => {});
+    const live = path.join(data, "agents", "meta-agent");
+    await writeFile(path.join(live, "notes.md"), "我的草稿\n");
+
+    await writeFile(path.join(repoRoot, "meta-agent", "agent.md"), "# meta v2\n");
+    await prepareDataDir(layoutAt(data), repoRoot, () => {});
+
+    expect(await readFile(path.join(live, "agent.md"), "utf8")).toBe("# meta\n");
+    expect(await readFile(path.join(live, "notes.md"), "utf8")).toBe("我的草稿\n");
+  });
+
   it("跟随模板时只覆盖/新增，绝不删掉模板里没有的文件", async () => {
     const data = path.join(tmp, "data");
     await prepareDataDir(layoutAt(data), repoRoot, () => {});

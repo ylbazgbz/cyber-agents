@@ -158,10 +158,13 @@ describe("assetViolation 的人话", () => {
     const message = assetViolation("skills/a/x.mp4") ?? "";
     expect(message).toContain("skills/a/x.mp4");
     expect(message).toContain("artifacts/");
-    // 白名单条目数：`gene.md` 与 `tasks/` 移出后是 13，2026-11-16 加 `panels/`（设计 32）后是 14。
+    // 白名单条目数：`gene.md` 与 `tasks/` 移出后是 13，2026-11-16 加 `panels/`（设计 32）后是 14，
+    // 2026-12-23 加 `criteria/`（判据库本地层；漏掉时模板里的判据 yaml 从不进 git、工作区永远显脏）后是 15。
     // 这不是仪式——白名单少一条，对应资产就整批进不了 git；多一条，多出来的那个名字就能被提交。
     // 数量变了必须有人确认一次。
-    expect(ASSET_PATHS.length).toBe(14);
+    expect(ASSET_PATHS.length).toBe(15);
+    // 判据文件是 Agent 的资产：模板自带两份，工作流按名引用。
+    expect(assetViolation("criteria/intake_complete.yaml")).toBeUndefined();
     // 面板是 Agent 写的界面，和 skills/ 同级：少了它，Agent 提交面板会被整单拒收。
     expect(assetViolation("panels/article-list/index.html")).toBeUndefined();
   });

@@ -44,6 +44,12 @@ import path from "node:path";
  * 不再每个 Agent 一份。工作区里再出现这个文件名，要么是迁移前的遗留副本（池里没有平台基因时才会被
  * 读到，见 `session/injection.ts`），要么是摆错了地方——两种都不该进版本控制。留它在白名单里的话，
  * 一个 Agent 可以一本正经地提交一份**永远不会被读到**的基因，而那正是最难查的一类错。
+ *
+ * `criteria/` 于 2026-12-23 补回：判据库的 Agent 本地层（`<agentRoot>/criteria/<name>.yaml`，同名覆盖
+ * 内置判据，见 `engine/workflow/criteria.ts`）；模板自带 `intake_complete` / `maintain_intake`，池里的
+ * `self-evolve` / `self-maintain` 工作流按名引用它们。漏在名单外时这两份 yaml 从没进过 git：副本里
+ * 永远挂着 `?? criteria/` → `untouchedByOthers` 判成「有本地改动」→ 模板更新不自动跟随、首页 meta 卡
+ * 一直挂着「可升级」；fork / 导出也带不走它们。
  */
 export const ASSET_PATHS = [
   "agent.md",
@@ -56,6 +62,7 @@ export const ASSET_PATHS = [
   "knowledge/",
   "workflows/",
   "scripts/",
+  "criteria/",
   "panels/",
   "evaluation/",
   "evolution/",

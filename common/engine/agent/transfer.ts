@@ -236,7 +236,7 @@ function isNeverAssetPath(relative: string): boolean {
  * `tasks/` 于 2026-11-12 从名单里移除（用户要求）：它是任务台账与过程件，不是资产。
  */
 const UNTRACKED_ASSET_DIRS = [
-  "skills/", "knowledge/", "workflows/", "scripts/", "panels/",
+  "skills/", "knowledge/", "workflows/", "scripts/", "panels/", "criteria/",
   "evaluation/", "evolution/", "experience/", ".agent/",
 ];
 

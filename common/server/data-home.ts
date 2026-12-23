@@ -288,7 +288,7 @@ async function syncMetaAgent(layout: DataLayout, repoRoot: string, log: (message
     log(`[warn] meta-agent 的模板有更新，但这台机器上没有 git，跳过这次同步（下次有 git 时再补）`);
     return;
   }
-  if (!(await untouchedByOthers(target))) {
+  if (!(await untouchedByOthers(target, template))) {
     log(`meta-agent 的模板有更新，但 ${target} 有本地改动（自进化或手改）——不自动覆盖；要合并请让它自己来`);
     return;
   }
@@ -360,11 +360,24 @@ async function copyAgent(source: string, target: string): Promise<void> {
  * True when nobody but the platform has written to this copy: the worktree is clean, and every commit
  * carries a subject the platform writes. Any hand edit or self-evolution commit makes it false — and
  * `git status` alone would be too weak (a clean tree can still sit on top of the Agent's own commits).
+ *
+ * 未跟踪文件里，与模板**逐字节相同**的不算「有人动过」：那是平台自己带进去、却因为资产白名单漏了一条
+ * （`criteria/`，2026-12-23 补回）没登记进 git 的模板文件。把它当本地改动，副本就永远跟不了模板、
+ * 首页 meta 卡一直挂「可升级」。内容不同的未跟踪 / 已修改文件（用户正在写的东西）仍然算动过 → 不覆盖。
  */
-async function untouchedByOthers(dir: string): Promise<boolean> {
+async function untouchedByOthers(dir: string, template: string): Promise<boolean> {
   try {
-    const status = await gitIn(dir, ["status", "--porcelain"]);
-    if (status.stdout.trim()) return false;
+    const status = await gitIn(dir, ["-c", "core.quotePath=false", "status", "--porcelain", "-uall"]);
+    for (const line of status.stdout.split("\n")) {
+      if (!line.trim()) continue;
+      if (line.startsWith("??")) {
+        const rel = line.slice(3);
+        const mine = await readFile(path.join(dir, rel)).catch(() => null);
+        const theirs = await readFile(path.join(template, rel)).catch(() => null);
+        if (mine !== null && theirs !== null && mine.equals(theirs)) continue;
+      }
+      return false;
+    }
     const history = await gitIn(dir, ["log", "--format=%s"]);
     const subjects = history.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
     return subjects.length > 0 && subjects.every((subject) => PLATFORM_META_AGENT_COMMITS.includes(subject));
