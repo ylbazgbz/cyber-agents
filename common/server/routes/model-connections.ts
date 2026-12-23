@@ -32,10 +32,13 @@ export function createModelConnectionRoutes(store: ModelConnectionStore, onChang
           // 只有 OpenAI 兼容端点才探得到：`discoverOpenAICompatibleModels` 看到空 `baseUrl` 直接返回，
           // 以前把这份「没探过」说成「对方返回了空列表」——只配了 Anthropic 地址的合法连接被冤枉。
           if (!connection.baseUrl) {
-            return { models: [], error: "这条连接只配了 Anthropic 地址：平台不探测这类端点，请在上面的模型列表里手写模型名（或用运行时自带的默认模型）" };
+            return { models: [], code: "anthropicOnly", error: "这条连接只配了 Anthropic 地址：平台不探测这类端点，请在上面的模型列表里手写模型名（或用运行时自带的默认模型）" };
           }
           const models = await discoverOpenAICompatibleModels(connection, { allowStale: false });
-          return { models: models.map((model) => ({ id: model.id, name: model.name ?? model.id })), error: models.length ? undefined : "该提供商的 /models 返回了空列表" };
+          return {
+            models: models.map((model) => ({ id: model.id, name: model.name ?? model.id })),
+            ...(models.length ? {} : { code: "emptyList", error: "该提供商的 /models 返回了空列表" }),
+          };
         } catch (error) {
           return { models: [], error: error instanceof Error ? error.message : String(error) };
         }

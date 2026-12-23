@@ -4,7 +4,7 @@ import { filterProviderGroups, formatContextLength, modelsLocked, type ProviderG
 import { pickerPlacement, type PickerPlacement } from "./picker-placement";
 import { useT } from "../i18n/locale";
 
-export interface ProviderProbe { error?: string; models: Array<{ id: string; name: string }>; }
+export interface ProviderProbe { error?: string; code?: string; models: Array<{ id: string; name: string }>; }
 
 interface ModelPickerProps {
   groups: ProviderGroup[];
@@ -55,11 +55,17 @@ export function ModelPicker({ groups, value, currentLabel, disabled, placeholder
   useEffect(() => {
     if (!open || !probe || !missingKey) return;
     let disposed = false;
+    // 服务端给的 reason 是固定几种（中文）；有 code 就走字典，英文界面不混中文。其余（网络错误等）原样显。
+    const reasonFor = (result: ProviderProbe): string => {
+      if (result.code === "anthropicOnly") return t("modelPicker.probe.anthropicOnly");
+      if (result.code === "emptyList") return t("modelPicker.probe.emptyList");
+      return result.error ?? (result.models.length ? t("modelPicker.unavailable", { count: result.models.length }) : t("modelPicker.noModels"));
+    };
     for (const connectionId of missingKey.split(",")) {
       if (diagnostics[connectionId] !== undefined) continue;
       void probe(connectionId).then((result) => {
         if (disposed) return;
-        setDiagnostics((prev) => ({ ...prev, [connectionId]: result.error ?? (result.models.length ? t("modelPicker.unavailable", { count: result.models.length }) : t("modelPicker.noModels")) }));
+        setDiagnostics((prev) => ({ ...prev, [connectionId]: reasonFor(result) }));
       }).catch((error: unknown) => {
         if (disposed) return;
         setDiagnostics((prev) => ({ ...prev, [connectionId]: error instanceof Error ? error.message : String(error) }));

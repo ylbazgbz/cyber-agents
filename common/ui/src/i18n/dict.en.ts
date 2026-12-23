@@ -1403,6 +1403,8 @@ export const en: Dict = {
   "modelPicker.unavailable": "This runtime has not connected these {count} models",
   "modelPicker.noModels": "This provider returned no models",
   "modelPicker.noMatch": "No matching model",
+  "modelPicker.probe.anthropicOnly": "This connection only has an Anthropic URL: the platform does not probe that kind of endpoint. Type a model name in the list above, or use the runtime's built-in default.",
+  "modelPicker.probe.emptyList": "The provider's /models returned an empty list",
   "api.exportFailed": "Export failed: {status}",
   "api.invalidResponse": "The platform returned an incomplete response. Please retry (HTTP {status}).",
   // ---- catalog ----

@@ -1400,6 +1400,8 @@ export const zh = {
   "modelPicker.unavailable": "该运行时未接入这 {count} 个模型",
   "modelPicker.noModels": "该提供商未返回任何模型",
   "modelPicker.noMatch": "没有匹配的模型",
+  "modelPicker.probe.anthropicOnly": "这条连接只配了 Anthropic 地址：平台不探测这类端点，请在上面的模型列表里手写模型名（或用运行时自带的默认模型）",
+  "modelPicker.probe.emptyList": "该提供商的 /models 返回了空列表",
   "api.exportFailed": "导出失败：{status}",
   "api.invalidResponse": "平台这次返回的数据不完整，请重试（HTTP {status}）",
   // ---- catalog ----

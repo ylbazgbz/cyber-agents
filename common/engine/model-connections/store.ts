@@ -62,8 +62,8 @@ const DEFAULT_CONNECTIONS: ModelConnection[] = [
   },
   { id: "glm", name: "GLM", baseUrl: "https://open.bigmodel.cn/api/paas/v4", websiteUrl: "https://open.bigmodel.cn/usercenter/apikeys", apiKey: "", createdAt: "", updatedAt: "" },
   { id: "xiaomi", name: "Xiaomi MiMo", baseUrl: "https://token-plan-cn.xiaomimimo.com/v1", websiteUrl: "https://platform.xiaomimimo.com/console/api-keys", apiKey: "", createdAt: "", updatedAt: "" },
-  { id: "kimi", name: "Kimi（月之暗面）", baseUrl: "https://api.moonshot.cn/v1", websiteUrl: "https://platform.kimi.com/console/api-keys", apiKey: "", createdAt: "", updatedAt: "" },
-  { id: "qwen", name: "千问（阿里云百炼）", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", websiteUrl: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key", apiKey: "", createdAt: "", updatedAt: "" },
+  { id: "kimi", name: "Kimi (Moonshot)", baseUrl: "https://api.moonshot.cn/v1", websiteUrl: "https://platform.kimi.com/console/api-keys", apiKey: "", createdAt: "", updatedAt: "" },
+  { id: "qwen", name: "Qwen (Alibaba Cloud)", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", websiteUrl: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key", apiKey: "", createdAt: "", updatedAt: "" },
   { id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", websiteUrl: "https://platform.openai.com/api-keys", apiKey: "", createdAt: "", updatedAt: "" },
   { id: "anthropic", name: "Anthropic", baseUrl: "", anthropicBaseUrl: "https://api.anthropic.com", websiteUrl: "https://platform.claude.com/settings/keys", apiKey: "", createdAt: "", updatedAt: "" },
 ];
@@ -79,6 +79,15 @@ const DEFAULT_CONNECTIONS: ModelConnection[] = [
  * 这几行连同它们的 Key 一起从文件里消失（这是「去掉」的本意，不是顺手删数据）。
  */
 const RETIRED_CONNECTIONS = new Set(["opencode", "openrouter", "minimax"]);
+
+/**
+ * 内置提供商历史上用过的旧显示名（带中文括注）：英文界面里露出来就是中英混杂（2026-12-23 改成英文名）。
+ * 落盘文件里的 `name` 还是旧名（= 用户没改过它）时，`read()` 里换成预设的新名；用户自己起过的名字不动。
+ */
+const LEGACY_PRESET_NAMES: Record<string, string> = {
+  kimi: "Kimi（月之暗面）",
+  qwen: "千问（阿里云百炼）",
+};
 
 /**
  * 三项工具端点的固定顺序：读、写、展示都用这一份，免得三处各排一遍、各说一套。
@@ -401,6 +410,11 @@ export class ModelConnectionStore {
       if (value.removed === true && typeof value.id === "string") { this.removedDefaults.add(value.id); continue; }
       const [normalized] = this.normalize(value);
       if (normalized) items.push(normalized);
+    }
+    // 内置提供商改过显示名（中文括注 → 英文）：落盘里还是旧名的（用户没动过）换成预设的新名。
+    const defaultNames = new Map(DEFAULT_CONNECTIONS.map((preset) => [preset.id, preset.name]));
+    for (const item of items) {
+      if (LEGACY_PRESET_NAMES[item.id] === item.name) item.name = defaultNames.get(item.id) ?? item.name;
     }
     // Always expose the seeded default providers alongside persisted ones; the
     // persisted entry wins for the same id, and defaults the user removed stay hidden.

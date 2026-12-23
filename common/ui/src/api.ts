@@ -572,7 +572,7 @@ export const api = {
     remove: (id: string) => request<{ ok: boolean }>(`/api/model-connections/${enc(id)}`, { method: "DELETE" }),
     // 诊断探测同样要等服务端那条连接的 10s 探测超时，所以也用慢超时；否则用户点「测试」等到的
     // 是一句“无法连接平台服务”，而真相是那条连接自己不回 /models。
-    models: (id: string) => request<{ models: Array<{ id: string; name: string }>; error?: string }>(`/api/model-connections/${enc(id)}/models`, undefined, SLOW_REQUEST_TIMEOUT_MS).then((result) => ({ ...result, models: asList<{ id: string; name: string }>(result?.models) })),
+    models: (id: string) => request<{ models: Array<{ id: string; name: string }>; error?: string; code?: string }>(`/api/model-connections/${enc(id)}/models`, undefined, SLOW_REQUEST_TIMEOUT_MS).then((result) => ({ ...result, models: asList<{ id: string; name: string }>(result?.models) })),
   },
   agents: {
     list: () => list<Agent>("/api/agents"),

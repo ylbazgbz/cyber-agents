@@ -53,6 +53,17 @@ describe("ModelConnectionStore", () => {
     expect(builtins.slice(-2)).toEqual(["openai", "anthropic"]);
   });
 
+  it("老文件里带旧中文名的内置提供商读出英文新名；用户自己起过的名字不动", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "model-connections-")); roots.push(root);
+    await writeFile(path.join(root, "model-connections.json"), JSON.stringify([
+      { id: "kimi", name: "Kimi（月之暗面）", baseUrl: "https://api.moonshot.cn/v1", apiKey: "", createdAt: "", updatedAt: "" },
+      { id: "qwen", name: "我自己的千问", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKey: "", createdAt: "", updatedAt: "" },
+    ]), "utf8");
+    const store = new ModelConnectionStore(root);
+    expect((await store.resolve("kimi")).name).toBe("Kimi (Moonshot)");
+    expect((await store.resolve("qwen")).name).toBe("我自己的千问");
+  });
+
   it("老文件里已有的 openai / anthropic 不再被当成下线项滤掉，且合并后位置不漂", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "model-connections-")); roots.push(root);
     // 2026-10-16 那版把 openai / anthropic 落过盘（用户当年存过别的连接时被一起写回）。
