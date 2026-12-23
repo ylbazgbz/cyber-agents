@@ -31,7 +31,7 @@ Run options:
                             the run's command steps and git_commit act on THAT repo.
   --from <unit>             Start at this unit instead of the workflow's first (fresh runs only).
                             E.g. --from review to re-run verification + review + commit only.
-  --api <url>               Platform base URL (default: $CYBER_AGENTS_API_BASE or $API_BASE_URL or http://127.0.0.1:$API_PORT or :8091)
+  --api <url>               Platform base URL (default: $CYBER_AGENTS_API_BASE or $API_BASE_URL or http://127.0.0.1:$API_PORT or :12077)
 
   --runtime / --model / --permissions apply only when the run STARTS a Session: passing them beside
   --session is an error, because that Session already owns its Runtime and model. Omitted values fall
@@ -290,7 +290,7 @@ async function main(): Promise<void> {
   // 平台注入的 `CYBER_AGENTS_API_BASE` 优先于 `API_BASE_URL` / `API_PORT`：桌面版 `API_PORT=0`，真端口只有
   // listen 之后才知道，而这一条是平台自己发布给 Agent 的（`common/server/main.ts` 的 listen 回调）——
   // Agent 继承了它，CLI 却只认 `API_PORT`，于是「技能里按注入值写」的调用会连到一个不存在的端口上。
-  const base = (args.api ?? process.env.CYBER_AGENTS_API_BASE ?? process.env.API_BASE_URL ?? `http://127.0.0.1:${process.env.API_PORT ?? 8091}`).replace(/\/$/, "");
+  const base = (args.api ?? process.env.CYBER_AGENTS_API_BASE ?? process.env.API_BASE_URL ?? `http://127.0.0.1:${process.env.API_PORT ?? 12077}`).replace(/\/$/, "");
   if (args.command === "approve") await approveWorkflowCli(args, base);
   else await runWorkflowCli(args, base);
 }

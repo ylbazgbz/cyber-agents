@@ -9,7 +9,7 @@ Cyber Agents is a self-evolving multi-Agent platform whose core idea is **Agent 
 ## Layered Architecture
 
 ```text
-User → HTTP API / UI (port decided by listen.json; 8091 by default in a source checkout, Vite dev 8092)
+User → HTTP API / UI (port decided by listen.json; 12077 by default in a source checkout, Vite dev 8092)
          │
     ┌────┼────┐
     ▼    ▼    ▼

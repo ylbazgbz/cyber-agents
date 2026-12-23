@@ -103,7 +103,7 @@ export function createPlatform(env: NodeJS.ProcessEnv = process.env): Platform {
   const agentsRoot = dataLayout.agentsRoot;
   const runtimeRoot = dataLayout.runtimeRoot;
   const modelConnectionRoot = env.MODEL_CONNECTION_ROOT ?? runtimeRoot;
-  const port = Number(env.API_PORT ?? 8091);
+  const port = Number(env.API_PORT ?? 12077);
   // 用户自定义运行时（`runtime/providers.json` 或环境变量 `RUNTIME_CUSTOM_PROVIDERS`）必须在装配
   // profile **之前**注册：`loadRuntimeProfile` 只读一次自定义 provider 表，晚一步注册等于没注册——
   // 那正是它以前的状态（文档里写着流程，实际没人调用）。坏配置只影响它自己，不拖垮启动。

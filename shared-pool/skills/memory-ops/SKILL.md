@@ -58,7 +58,7 @@ Out of scope: knowledge entries under `knowledge/wiki/` (`llm-wiki-ops`), method
 
 ## 7. Process
 
-1. **Check the books**: `curl -s "http://127.0.0.1:8091/api/agents/$(node -e 'process.stdout.write(encodeURIComponent("<agent name>"))')/settings"` → take `usage.hot` / `usage.index` and `settings["memory.hot"].value` / `["memory.index"].value`.
+1. **Check the books**: `curl -s "http://127.0.0.1:12077/api/agents/$(node -e 'process.stdout.write(encodeURIComponent("<agent name>"))')/settings"` → take `usage.hot` / `usage.index` and `settings["memory.hot"].value` / `["memory.index"].value`.
    → output: three numbers (used / cap / headroom).
 2. **Classify**: judge each pending item as `L1` (high frequency, one line) / `L2` (low frequency or bulky) / `delete` (expired, fixed in an asset, contradicts the current state).
    → output: a three-column list, with "why it stays" written down.

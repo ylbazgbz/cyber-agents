@@ -7,4 +7,4 @@
 # "Content changed" = any file in the pool added, modified or deleted (one character fixed, one skill removed all count), not only additions.
 # Forgetting it will not leak out either: the three packaging entry points bump the version here by 1 before packing (and say which places changed).
 # Installed machines let the Meta-Agent run `agents.js pool upgrade`, comparing the version numbers of "install bundle vs this machine" to decide whether to upgrade.
-version: 59
+version: 60

@@ -2,7 +2,7 @@
 /**
  * Search the market for Agents: one command gets "name / slug / category / installed or not / free or not / one line".
  *
- * Address: --base > CYBER_AGENTS_API_BASE > http://127.0.0.1:8091 (on the desktop build with a random port, use --base or the env var).
+ * Address: --base > CYBER_AGENTS_API_BASE > http://127.0.0.1:12077 (on the desktop build with a random port, use --base or the env var).
  * Exit codes: 0 has results (including 0 items), 1 the call failed (market disabled, unreachable, upstream error), 2 bad arguments.
  */
 import { readFileSync } from "node:fs";
@@ -39,7 +39,7 @@ function defaultBase() {
       /* unreadable, try the next one */
     }
   }
-  return "http://127.0.0.1:8091";
+  return "http://127.0.0.1:12077";
 }
 
 if (!query && !category && !tag) {

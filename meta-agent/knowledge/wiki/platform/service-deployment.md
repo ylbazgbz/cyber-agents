@@ -24,7 +24,7 @@ npm run serve
 # API only (foreground, Ctrl-C to exit); requires common/ui/dist to be built already (npm run build)
 npm run api
 
-# Only when editing the frontend and you need hot reload, start a separate Vite dev server (8092, /api proxied to $API_PORT, 8091 by default in a source checkout)
+# Only when editing the frontend and you need hot reload, start a separate Vite dev server (8092, /api proxied to $API_PORT, 12077 by default in a source checkout)
 npm --prefix common/ui run dev
 ```
 
@@ -54,7 +54,7 @@ $XDG_RUNTIME_DIR/cyber-agents/api.pid          # default /run/user/<uid>/cyber-a
 
 | Service | Default port | Env var / notes |
 |------|---------|---------|
-| API | 8091 (**default in a source checkout only**) | `API_PORT` (`common/server/platform.ts:88`); with `API_PORT=0` the port is random and the real port is written only to `<data root>/runtime/listen.json` |
+| API | 12077 (**default in a source checkout only**) | `API_PORT` (`common/server/platform.ts:88`); with `API_PORT=0` the port is random and the real port is written only to `<data root>/runtime/listen.json` |
 | Web UI (served by the API on the **same port** out of `common/ui/dist`) | same as above | follows `API_PORT`; to change only the directory use `UI_DIST_DIR` |
 | Vite dev server (started by hand only when editing the frontend) | 8092 | the port is hardcoded to 8092 in `common/ui/vite.config.ts:62` (the old `common/scripts/server.sh` overrides it with `--port $UI_PORT`); `UI_PORT` is also read by the API's cross-origin allowlist (`common/server/http.ts:150`, default 8092) |
 

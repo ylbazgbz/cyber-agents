@@ -118,7 +118,7 @@ node "<platform-root>/dist/common/server/cli/job.js" add --agent <this agent nam
 **How to pass the body**: a single line works fine as a positional argument; **multi-line bodies, bodies with quotes, and bodies with `%` always go through `--prompt-file`**.
 A positional argument gets spliced into a command line handed to a shell — Windows `cmd` treats a newline as a command separator and does not understand POSIX single quotes, which is exactly how platform delegations failed 191 times in a row on 2026-11-10. Files are read as UTF-8; when it cannot be read the script exits with code 2 and sends no empty message.
 
-The platform address is resolved automatically: `--port` > `CYBER_AGENTS_API_BASE` (injected by the platform, the most reliable) > `CYBER_AGENTS_PORT` > each platform's `runtime/listen.json` > `8091`. So **you never need to pass a port by hand**.
+The platform address is resolved automatically: `--port` > `CYBER_AGENTS_API_BASE` (injected by the platform, the most reliable) > `CYBER_AGENTS_PORT` > each platform's `runtime/listen.json` > `12077`. So **you never need to pass a port by hand**.
 
 For a long task where you want the session id first and the reply later: just use the default behavior (as opposed to `--abort-on-timeout`) — on timeout the session is kept and `session=<id>` is printed on stderr, and you continue with `--session <id>`.
 

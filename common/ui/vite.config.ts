@@ -66,7 +66,7 @@ export default defineConfig({
   server: {
     port: 8092,
     proxy: {
-      "/api": "http://localhost:8091",
+      "/api": "http://localhost:12077",
     },
   },
 });

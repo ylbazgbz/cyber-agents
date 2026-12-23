@@ -10,7 +10,7 @@ inputs:
 outputs:
   - at most 8 candidates: title, slug, category, free or not, already installed or not, one-line summary; if there are none, say "none" explicitly
 dependencies:
-  - the platform service is running (address from `CYBER_AGENTS_API_BASE`, default 8091; when the desktop build uses a random port, pass `--base`)
+  - the platform service is running (address from `CYBER_AGENTS_API_BASE`, default 12077; when the desktop build uses a random port, pass `--base`)
 next_skills:
   - create-agent
 ---

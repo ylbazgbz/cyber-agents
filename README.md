@@ -39,7 +39,7 @@ cd cyber-agents
 
 ```bash
 bash common/scripts/install.sh   # install dependencies (repo root + common/ui)
-npm start                        # then open http://localhost:8091
+npm start                        # then open http://localhost:12077
 ```
 
 ### macOS
@@ -48,7 +48,7 @@ npm start                        # then open http://localhost:8091
 xcode-select --install           # git (skip if you already have it)
 # install Node.js 22.19+ from nodejs.org or with `brew install node`
 bash common/scripts/install.sh
-npm start                        # then open http://localhost:8091
+npm start                        # then open http://localhost:12077
 ```
 
 ### Windows
@@ -57,14 +57,14 @@ Use **Git Bash** (installed with Git for Windows). WSL works too — install Nod
 
 ```bash
 bash common/scripts/install.sh   # run in Git Bash
-npm start                        # then open http://localhost:8091
+npm start                        # then open http://localhost:12077
 ```
 
-If port 8091 is already in use: `API_PORT=8093 npm start` (then open http://localhost:8093). Stop with `npm stop`.
+The default port is **12077**. To use another one: `./start.sh --port 9000` (or `API_PORT=9000 npm start`), then open http://localhost:9000. Stop with `npm stop`.
 
 ## Quick start
 
-1. Start the app and open http://localhost:8091.
+1. Start the app and open http://localhost:12077.
 2. Accept the terms on first run.
 3. Add a model key in **Settings → Model providers**.
 4. Tell the **meta agent** what you want — it creates your first agent.

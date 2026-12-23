@@ -12,7 +12,7 @@ outputs:
   - per job: id / title / phase / exitCode / logPath / reason / detail
   - the tail of the log and the artifact path
 dependencies:
-  - the platform is running (address from `CYBER_AGENTS_API_BASE`; when unset read `<data-root>/runtime/listen.json` — the desktop build picks a random port, don't guess 8091)
+  - the platform is running (address from `CYBER_AGENTS_API_BASE`; when unset read `<data-root>/runtime/listen.json` — the desktop build picks a random port, don't guess 12077)
 next_skills:
   - project-ops
   - project-troubleshoot

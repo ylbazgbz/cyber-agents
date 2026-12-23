@@ -31,7 +31,7 @@ Write
 
 Global
   --json     print the API JSON as-is
-  Platform address: CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > 8091 (the platform injects it, usually no need to pass)
+  Platform address: CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > 12077 (the platform injects it, usually no need to pass)
 `;
 
 function parseArgs(argv) {
@@ -55,7 +55,7 @@ function parseArgs(argv) {
 function baseUrl() {
   const explicit = process.env.CYBER_AGENTS_API_BASE;
   if (explicit && explicit.trim()) return explicit.trim().replace(/\/+$/, "");
-  const port = process.env.CYBER_AGENTS_PORT || "8091";
+  const port = process.env.CYBER_AGENTS_PORT || "12077";
   return `http://127.0.0.1:${port}`;
 }
 

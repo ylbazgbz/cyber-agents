@@ -2,7 +2,7 @@
 // 把平台装成"自己的 systemd 用户单元"（Linux）。这是**唯一推荐的常驻启动方式**。
 //
 //   node common/scripts/install-service.mjs                      # 按本目录当安装目录，装到当前用户
-//   node common/scripts/install-service.mjs --dir /path/to/dev --port 8091
+//   node common/scripts/install-service.mjs --dir /path/to/dev --port 12077
 //   node common/scripts/install-service.mjs --print               # 只把渲染结果打到 stdout，不落盘
 //   node common/scripts/install-service.mjs --max-memory 6G       # 改平台 cgroup 的硬上限
 //
@@ -43,7 +43,7 @@ function fail(message) {
 const INSTALL_DIR = path.resolve(option("dir", ROOT));
 // 允许 `--unit cyberagents.service`：把 .service 后缀去掉，否则会落成 cyberagents.service.service。
 const UNIT = option("unit", "cyberagents").replace(/\.service$/, "");
-const PORT = option("port", "8091");
+const PORT = option("port", "12077");
 const HOST = option("host", "127.0.0.1");
 // 参数直接进单元文件，不校验就会变成“看着装好了、启动时才炸”：
 // `--port abc` → `Environment=API_PORT=abc` → server.mjs 里 `Number('abc')=NaN`，端口静默跑偏；

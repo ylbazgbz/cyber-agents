@@ -64,7 +64,7 @@ CLI=<platform code root>/dist/common/server/cli/workflow.js
 node "$CLI" run --agent <workspace name> --workflow <id> --goal "<this run's goal>" --api "$CYBER_AGENTS_API_BASE"
 ```
 
-Passing `--api` explicitly as `$CYBER_AGENTS_API_BASE` (the real address the platform injects every turn) is safest: the desktop build uses `API_PORT=0` with a random port, so without it the CLI can only fall back to `:8091` and won't connect.
+Passing `--api` explicitly as `$CYBER_AGENTS_API_BASE` (the real address the platform injects every turn) is safest: the desktop build uses `API_PORT=0` with a random port, so without it the CLI can only fall back to `:12077` and won't connect.
 
 **Locating `<platform code root>`**: use an absolute path, don't rely on "walk up looking for package.json" — Agent workspaces live under the data root, there is no package.json above them, so that approach resolves to `/` and simply fails (verified in practice).
 
@@ -81,7 +81,7 @@ Passing `--api` explicitly as `$CYBER_AGENTS_API_BASE` (the real address the pla
 | `--success-criteria "a;b"` | When there are decidable acceptance points; semicolon-separated, and fed into every unit's prompt |
 | `--repo-root <path>` | **Platform self-development**: makes command steps' cwd and `platform commit` operate on the platform source tree instead of my workspace |
 | `--from <unit>` | Re-run only the tail (e.g. verify→commit); **only takes effect on a brand-new run**, ignored when continuing |
-| `--api <url>` | Platform address. Resolution order `--api` → `$CYBER_AGENTS_API_BASE` → `$API_BASE_URL` → `$API_PORT` (default 8091); the desktop build must pass it |
+| `--api <url>` | Platform address. Resolution order `--api` → `$CYBER_AGENTS_API_BASE` → `$API_BASE_URL` → `$API_PORT` (default 12077); the desktop build must pass it |
 | `--permissions <preset>` | Narrow this Session (`read-only`/`workspace-write`/`danger-full-access`); can only narrow, never widen |
 | `--runtime` / `--model` | Only usable when this run **creates** a new Session |
 | `--session <id>` | Continue an existing run (see section 5); appearing together with `--runtime/--model/--permissions` errors out immediately |

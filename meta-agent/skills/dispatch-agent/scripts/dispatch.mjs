@@ -38,7 +38,7 @@ Options:
   --a2a-card <url>     fetch and print an external Agent's Agent Card
   --prompt-file <path> read the body from a file (UTF-8; use it instead of "<prompt>" when the body has newlines/quotes)
   --timeout <seconds>  seconds to wait for completion (default 1800)
-  --port <port>        platform port (default reads CYBER_AGENTS_API_BASE / listen.json, else 8091)
+  --port <port>        platform port (default reads CYBER_AGENTS_API_BASE / listen.json, else 12077)
   --json               print structured JSON on stdout
   --abort-on-timeout   request the target to abort when the wait times out
 
@@ -107,7 +107,7 @@ function dataRootCandidates() {
   return out;
 }
 
-/** Resolve the platform base URL: --port > CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > listen.json > 8091. */
+/** Resolve the platform base URL: --port > CYBER_AGENTS_API_BASE > CYBER_AGENTS_PORT > listen.json > 12077. */
 function resolveBase(explicitPort) {
   if (explicitPort) return `http://127.0.0.1:${explicitPort}`;
   const apiBase = process.env.CYBER_AGENTS_API_BASE?.trim();
@@ -118,7 +118,7 @@ function resolveBase(explicitPort) {
       if (info?.port) return `http://127.0.0.1:${info.port}`;
     } catch { /* next candidate */ }
   }
-  return "http://127.0.0.1:8091";
+  return "http://127.0.0.1:12077";
 }
 
 async function request(url, init = {}, timeoutMs = 15_000) {

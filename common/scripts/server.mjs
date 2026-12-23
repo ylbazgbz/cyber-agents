@@ -22,10 +22,10 @@ const ENTRY = path.join(ROOT, "dist", "common", "server", "main.js");
 // 看门狗默认开启；`CYBER_AGENTS_WATCHDOG=0` 退回直接起平台（排查崩溃原因时用：不再被自动拉起）。
 const WATCHDOG = process.env.CYBER_AGENTS_WATCHDOG?.trim() !== "0";
 const HOST = process.env.API_HOST?.trim() || "127.0.0.1";
-// 监听地址是通配时，探测/请求必须落到回环上：`http://0.0.0.0:8091/` 不是可用的目标地址
+// 监听地址是通配时，探测/请求必须落到回环上：`http://0.0.0.0:12077/` 不是可用的目标地址
 // （fetch 在部分 Node 版本上直接 ECONNREFUSED，于是 status 报 down、start 以为端口空着）。
 const PROBE_HOST = HOST === "0.0.0.0" || HOST === "::" || HOST === "[::]" ? "127.0.0.1" : HOST;
-const PORT = Number(process.env.API_PORT ?? 8091);
+const PORT = Number(process.env.API_PORT ?? 12077);
 
 // 发行版（payload 里没有 tsconfig.json）产物已编译好：不构建、不查依赖指纹。
 const PACKAGED = !existsSync(path.join(ROOT, "tsconfig.json"));

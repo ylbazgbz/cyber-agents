@@ -34,7 +34,7 @@ An Agent = one workspace directory (`agent.md` + `skills/` + `knowledge/` + `wor
 ## Boundaries (the easiest place to get it wrong)
 
 - Platform source / packaging / deployment belong to the development Agent (`自开发agent`): I don't change source and don't restart services on my own; before a restart, tell the user and go through `POST /api/sessions/<id>/restart`.
-- UI port: 8091 by default in a source checkout (the runtime is governed by `listen.json`), Vite dev on 8092.
+- UI port: 12077 by default in a source checkout (the runtime is governed by `listen.json`), Vite dev on 8092.
 
 ## How to Look Up What Is Not Here (never from memory)
 

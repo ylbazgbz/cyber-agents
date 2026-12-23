@@ -39,7 +39,7 @@ cd cyber-agents
 
 ```bash
 bash common/scripts/install.sh   # 安装依赖（仓库根 + common/ui）
-npm start                        # 然后打开 http://localhost:8091
+npm start                        # 然后打开 http://localhost:12077
 ```
 
 ### macOS
@@ -48,7 +48,7 @@ npm start                        # 然后打开 http://localhost:8091
 xcode-select --install           # 安装 git（已装可跳过）
 # 安装 Node.js 22.19+：官网安装包，或 `brew install node`
 bash common/scripts/install.sh
-npm start                        # 然后打开 http://localhost:8091
+npm start                        # 然后打开 http://localhost:12077
 ```
 
 ### Windows
@@ -57,14 +57,14 @@ npm start                        # 然后打开 http://localhost:8091
 
 ```bash
 bash common/scripts/install.sh   # 在 Git Bash 里运行
-npm start                        # 然后打开 http://localhost:8091
+npm start                        # 然后打开 http://localhost:12077
 ```
 
-8091 被占用就换一个端口：`API_PORT=8093 npm start`（然后打开 http://localhost:8093）。停止：`npm stop`。
+默认端口是 **12077**。要换端口：`./start.sh --port 9000`（或 `API_PORT=9000 npm start`），然后打开 http://localhost:9000。停止：`npm stop`。
 
 ## 快速开始
 
-1. 启动后打开 http://localhost:8091。
+1. 启动后打开 http://localhost:12077。
 2. 首次运行先同意条款。
 3. 在 **Settings → Model providers** 里填一个模型 Key。
 4. 告诉 **meta agent** 你想要什么——它会帮你创建第一个 agent。
