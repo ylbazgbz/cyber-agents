@@ -16,6 +16,8 @@
 
 Cyber Agents is an open-source, local-first platform for building your own team of AI agents. Every agent is an independent workspace — its own identity, skills, knowledge, workflows, memory and rules — stored as plain files on your machine and versioned with Git. One card on your desktop, one agent.
 
+**Every agent owns its own assets** — its skills, knowledge, workflows and memory live as plain files in its workspace — and under the hood it is driven by [pi](https://github.com/earendil-works/pi).
+
 **Yours, with no catch.** State, memory and credentials live on your hardware. Models and runtimes are pluggable — swap them without changing your team. There is no account and no hosted service: your agents work for you, on your machine.
 
 <p align="center">
@@ -122,3 +124,17 @@ Issues and pull requests are welcome. If you build an agent worth sharing, open 
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+## Acknowledgements
+
+Cyber Agents stands on open-source work. Thank you to:
+
+- [pi](https://github.com/earendil-works/pi) (`@earendil-works/pi-coding-agent`, MIT) — the in-process agent engine behind every agent.
+- [ripgrep](https://github.com/BurntSushi/ripgrep) — search in the bundled runtime (prebuilt binaries from [vscode-ripgrep](https://github.com/microsoft/vscode-ripgrep)).
+- [dsh](https://github.com/deepseek-ai/deepseek-harness) (`@deepseek-ai/dsh`, MIT) — an optional bundled runtime.
+- [Git for Windows](https://github.com/git-for-windows/git) — MinGit bundled with the Windows build.
+- UI: [React](https://react.dev), [Vite](https://vite.dev), [TypeScript](https://www.typescriptlang.org), [lucide](https://lucide.dev), [react-markdown](https://github.com/remarkjs/react-markdown) and [remark](https://github.com/remarkjs/remark), [qrcode.react](https://github.com/zpao/qrcode.react).
+- Node libraries: [yaml](https://github.com/eemeli/yaml), [undici](https://github.com/nodejs/undici), [croner](https://github.com/hexagon/croner), [fflate](https://github.com/101arrowz/fflate), [TypeBox](https://github.com/sinclairzx81/typebox), [Lark Open Platform SDK](https://github.com/larksuite/node-sdk), [QQ Bot SDK](https://www.npmjs.com/package/@tencent-connect/qqbot-nodejs), and [Vitest](https://vitest.dev).
+- And [Node.js](https://nodejs.org) and [Git](https://git-scm.com) themselves.
+
+Every project keeps its own license.

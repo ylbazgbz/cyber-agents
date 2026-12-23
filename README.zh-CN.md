@@ -16,6 +16,8 @@
 
 Cyber Agents 是一个开源、本地的多智能体平台，帮你养一支属于自己的 AI agent 团队。每个 agent 都是一个独立的工作空间——身份、技能、知识、工作流、记忆和规则，都是你机器上的普通文件，用 Git 做版本管理。桌面上一个卡片，就是一个 agent。
 
+**每个 agent 都拥有自己的资产**——技能、知识、工作流和记忆都是它工作区里的普通文件——内部由 [pi](https://github.com/earendil-works/pi) 驱动。
+
 **你的，没有套路。** 状态、记忆和凭据都在你自己的硬件上。模型和运行时都是可插拔的——换掉它们不用动你的团队。没有账号，没有托管服务：你的 agent 只为你工作，就在你的机器上。
 
 <p align="center">
@@ -122,3 +124,17 @@ npm run build
 ## 许可
 
 基于 Apache License 2.0 开源——见 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+
+## 鸣谢
+
+Cyber Agents 建立在开源社区的工作之上，感谢：
+
+- [pi](https://github.com/earendil-works/pi)（`@earendil-works/pi-coding-agent`，MIT）——每个 agent 的内部引擎，由它驱动。
+- [ripgrep](https://github.com/BurntSushi/ripgrep)——随包运行时的搜索（预编译二进制来自 [vscode-ripgrep](https://github.com/microsoft/vscode-ripgrep)）。
+- [dsh](https://github.com/deepseek-ai/deepseek-harness)（`@deepseek-ai/dsh`，MIT）——可选的随包运行时。
+- [Git for Windows](https://github.com/git-for-windows/git)——Windows 版随包的 MinGit。
+- 界面：[React](https://react.dev)、[Vite](https://vite.dev)、[TypeScript](https://www.typescriptlang.org)、[lucide](https://lucide.dev)、[react-markdown](https://github.com/remarkjs/react-markdown) 与 [remark](https://github.com/remarkjs/remark)、[qrcode.react](https://github.com/zpao/qrcode.react)。
+- Node 库：[yaml](https://github.com/eemeli/yaml)、[undici](https://github.com/nodejs/undici)、[croner](https://github.com/hexagon/croner)、[fflate](https://github.com/101arrowz/fflate)、[TypeBox](https://github.com/sinclairzx81/typebox)、[飞书开放平台 SDK](https://github.com/larksuite/node-sdk)、[QQ 机器人 SDK](https://www.npmjs.com/package/@tencent-connect/qqbot-nodejs)、[Vitest](https://vitest.dev)。
+- 以及 [Node.js](https://nodejs.org) 和 [Git](https://git-scm.com) 本身。
+
+各项目保留各自的许可证。
