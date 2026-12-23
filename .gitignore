@@ -18,6 +18,8 @@ winlogs/
 .commandcode/
 # Runtime pidfiles / logs written by common/scripts/server.mjs and server.sh
 .run/
+# Source checkout used as the data root: the user's terms acceptance lands next to it.
+/legal-acceptance.json
 # Packaged payload (common/scripts/package.mjs) and Electron build output
 release/
 # Agent-owned chat records: kept in each Agent's own sessions/ dir, never committed.
