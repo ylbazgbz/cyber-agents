@@ -37,10 +37,11 @@ There is no rulebook to accept before an agent exists. You say what you want, an
 ## Start your team
 
 ```bash
-npm install
-npm start     # ← opens at http://localhost:8091
+bash common/scripts/install.sh   # install dependencies (repo root + common/ui)
+npm start                        # serves the UI at http://localhost:8091
 ```
 
-Requires Node.js 22.19+ and git. Everything your team learns is saved in `~/.cyber-agents` — on your machine, yours to keep.
+Requires Node.js 22.19+ and git (on Windows, run these from Git Bash or WSL).
+Everything your team learns stays on your machine — in the repo checkout when running from source, or in `~/.cyber-agents` for release builds.
 
 Licensed under the [Apache License 2.0](LICENSE).

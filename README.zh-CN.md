@@ -37,10 +37,11 @@
 ## 组建你的团队
 
 ```bash
-npm install
-npm start     # ← 打开 http://localhost:8091
+bash common/scripts/install.sh   # 安装依赖（仓库根 + common/ui）
+npm start                        # 启动，浏览器打开 http://localhost:8091
 ```
 
-需要 Node.js 22.19+ 和 git。团队学到的一切都保存在 `~/.cyber-agents` —— 在你的机器上，归你所有。
+需要 Node.js 22.19+ 和 git（Windows 请在 Git Bash 或 WSL 里跑）。
+团队学到的一切都留在你的机器上——从源码跑时在仓库目录里，安装版在 `~/.cyber-agents`。
 
 基于 [Apache License 2.0](LICENSE) 开源。
