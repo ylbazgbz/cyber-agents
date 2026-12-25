@@ -32,11 +32,11 @@ function withOwner(policy: ChannelScopePolicy, openid: string): ChannelScopePoli
  * 对外形状：**不带 appSecret**，只报"有没有"。密钥进了平台就该只出不进——UI 不需要读回它，
  * 读回来也只会多一份泄漏面。要换密钥就整体重填。
  */
-type ChannelView = Omit<Channel, "appSecret"> & { hasSecret: boolean };
+type ChannelView = Omit<Channel, "appSecret" | "appToken"> & { hasSecret: boolean; hasAppToken: boolean };
 
 function view(channel: Channel): ChannelView {
-  const { appSecret, ...rest } = channel;
-  return { ...rest, hasSecret: Boolean(appSecret) };
+  const { appSecret, appToken, ...rest } = channel;
+  return { ...rest, hasSecret: Boolean(appSecret), hasAppToken: Boolean(appToken) };
 }
 
 /** 字符串字段：有就给 trim 后的值，没有就给 undefined（PATCH 里表示"不改"）。 */
@@ -47,7 +47,7 @@ function text(data: Record<string, unknown>, key: string): string | undefined {
 /** 渠道类型：不传就是 qqbot（老 UI 不带这个字段，别把它的请求打成 400）。 */
 function parseKind(raw: unknown): ChannelKind {
   const kind = raw === undefined || raw === null || raw === "" ? "qqbot" : raw;
-  if (kind !== "qqbot" && kind !== "feishu" && kind !== "weixin") throw new ApiError(400, `不支持的渠道类型：${String(raw)}`);
+  if (kind !== "qqbot" && kind !== "feishu" && kind !== "weixin" && kind !== "slack") throw new ApiError(400, `不支持的渠道类型：${String(raw)}`);
   return kind;
 }
 
@@ -138,7 +138,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): Route[] {
           kind: parseKind(data.kind),
         });
         if (!result.ok) throw new ApiError(400, result.reason);
-        if (!result.account.appSecret) throw new ApiError(400, result.account.kind === "feishu" ? "appSecret 必填" : "密钥必填（也可以点「扫码」让手机扫一下自动获取）");
+        if (!result.account.appSecret) throw new ApiError(400, result.account.kind === "feishu" ? "appSecret 必填" : result.account.kind === "slack" ? "Bot Token 必填（xoxb-…）" : "密钥必填（也可以点「扫码」让手机扫一下自动获取）");
+        if (result.account.kind === "slack" && !result.account.appToken) throw new ApiError(400, "App-Level Token 必填（xapp-…，需 connections:write）");
         const account = scanned?.userOpenid
           ? { ...result.account, dm: withOwner(result.account.dm, scanned.userOpenid) }
           : result.account;
@@ -160,7 +161,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): Route[] {
 
         const data = await readJson(request);
         const merged: Record<string, unknown> = { ...existing };
-        for (const key of ["name", "appId", "appSecret", "agent"] as const) {
+        for (const key of ["name", "appId", "appSecret", "appToken", "agent"] as const) {
           const value = text(data, key);
           if (value !== undefined) merged[key] = value;
         }

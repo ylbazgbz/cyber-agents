@@ -32,13 +32,14 @@ import { useT, useLocale } from "../i18n/locale";
  */
 
 /** 渠道类型 → 给人看的名字。加一种要同时加一个适配器（engine/channel/）。 */
-const KIND_LABEL: Record<ChannelKind, MsgKey> = { qqbot: "channels.kind.qqbot", feishu: "channels.kind.feishu", weixin: "channels.kind.weixin" };
+const KIND_LABEL: Record<ChannelKind, MsgKey> = { qqbot: "channels.kind.qqbot", feishu: "channels.kind.feishu", weixin: "channels.kind.weixin", slack: "channels.kind.slack" };
 
 /** 各渠道的接入方式，写在弹窗一句提示里——免得用户拿着微信的号去 QQ 后台找 AppID。 */
 const KIND_HINT: Record<ChannelKind, MsgKey> = {
   qqbot: "channels.kindHint.qqbot",
   feishu: "channels.kindHint.feishu",
   weixin: "channels.kindHint.weixin",
+  slack: "channels.kindHint.slack",
 };
 
 const STATE_LABEL: Record<Channel["status"]["state"], { textKey: MsgKey; className: string }> = {
@@ -146,7 +147,7 @@ export function Channels() {
                   {channel.rateLimitPerMinute > 0 ? t("channels.row.rate", { n: channel.rateLimitPerMinute }) : ""}
                 </p>
                 <p>
-                  <span title={titleOf(channel.agent) === channel.agent ? undefined : channel.agent}>{t("channels.row.agent", { agent: titleOf(channel.agent), kind: t(KIND_LABEL[channel.kind]) })}</span>{channel.kind === "weixin" ? "" : t("channels.row.appId", { id: channel.appId })}{t("channels.row.counts", { in: channel.status.messagesIn ?? 0, out: channel.status.messagesOut ?? 0, conversations })}
+                  <span title={titleOf(channel.agent) === channel.agent ? undefined : channel.agent}>{t("channels.row.agent", { agent: titleOf(channel.agent), kind: t(KIND_LABEL[channel.kind]) })}</span>{channel.kind !== "weixin" && channel.appId ? t("channels.row.appId", { id: channel.appId }) : ""}{t("channels.row.counts", { in: channel.status.messagesIn ?? 0, out: channel.status.messagesOut ?? 0, conversations })}
                   {channel.status.lastMessageAt ? t("channels.row.last", { at: new Date(channel.status.lastMessageAt).toLocaleString(localeTag(locale)) }) : ""}
                 </p>
                 {channel.status.warning && (
@@ -225,6 +226,8 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
   const [name, setName] = useState(initial?.name ?? "");
   const [appId, setAppId] = useState(initial?.appId ?? "");
   const [appSecret, setAppSecret] = useState("");
+  /** Slack 的第二个密钥：App-Level Token（Socket Mode 需要 connections:write）。 */
+  const [appToken, setAppToken] = useState("");
   /** 飞书的品牌域名；中文版留空就是 feishu，国际版选 lark。 */
   const [domain, setDomain] = useState(initial?.baseUrl === "lark" ? "lark" : "feishu");
   /** 扫码会话 id：有了它就不需要密钥（服务端自己会去取）。 */
@@ -245,10 +248,10 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 微信只有扫码一条路（没有手填的 bot_id/密钥），所以它必须扫完才能存。
-  const hasCredentials = kind === "weixin" ? Boolean(qrId || initial) : Boolean(appId.trim());
+  // 微信只有扫码一条路（没有手填的 bot_id/密钥），所以它必须扫完才能存；Slack 要两个 token。
+  const hasCredentials = kind === "weixin" ? Boolean(qrId || initial) : kind === "slack" ? Boolean(initial) || Boolean(appSecret.trim() && appToken.trim()) : Boolean(appId.trim());
   // 编辑时留空密钥 = 不改密钥，所以只有新建才强制填；扫码拿到的也算"有密钥"。
-  const canSave = Boolean(name.trim() && agent && hasCredentials) && (Boolean(initial) || kind === "weixin" || Boolean(appSecret.trim()) || Boolean(qrId)) && !busy;
+  const canSave = Boolean(name.trim() && agent && hasCredentials) && (Boolean(initial) || kind === "weixin" || kind === "slack" || Boolean(appSecret.trim()) || Boolean(qrId)) && !busy;
 
   /** 扫码成功：把 AppID 填上，并把扫码人自己写进私聊白名单（他就是这台机器人的主人）。 */
   const onScanned = (scanned: QrSession) => {
@@ -278,6 +281,7 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
     };
     if (!initial) input.kind = kind;
     if (kind === "feishu") input.baseUrl = domain;
+    if (kind === "slack" && appToken.trim()) input.appToken = appToken.trim();
     if (appSecret.trim()) input.appSecret = appSecret.trim();
     if (qrId) input.qrId = qrId;
     try {
@@ -304,12 +308,13 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
                 <option value="qqbot">{t("channels.kind.qqbot")}</option>
                 <option value="feishu">{t("channels.kind.feishuApp")}</option>
                 <option value="weixin">{t("channels.kind.weixinBots")}</option>
+                <option value="slack">{t("channels.kind.slackApp")}</option>
               </select>
               <span className="modal-hint">{t("channels.field.kindHint")}</span>
             </label>
           )}
-          <label className="modal-field wide">{t("channels.field.name")}<input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "weixin" ? t("channels.placeholder.nameWeixin") : kind === "feishu" ? t("channels.placeholder.nameFeishu") : t("channels.placeholder.nameQq")} /></label>
-          {kind !== "weixin" && (
+          <label className="modal-field wide">{t("channels.field.name")}<input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "weixin" ? t("channels.placeholder.nameWeixin") : kind === "feishu" ? t("channels.placeholder.nameFeishu") : kind === "slack" ? t("channels.placeholder.nameSlack") : t("channels.placeholder.nameQq")} /></label>
+          {kind !== "weixin" && kind !== "slack" && (
             <label className="modal-field wide">
               {kind === "feishu" ? t("channels.field.appIdFeishu") : t("channels.field.appIdQq")}
               <div className="modal-inline">
@@ -329,7 +334,20 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
               </select>
             </label>
           )}
-          {kind === "weixin" ? (
+          {kind === "slack" ? (
+            <>
+              <label className="modal-field wide">
+                {t("channels.field.slackBotToken")}
+                <input type="password" autoComplete="new-password" name="channel-slack-bot-token" value={appSecret} onChange={(e) => setAppSecret(e.target.value)} placeholder={initial?.hasSecret ? t("channels.placeholder.secretKeep") : t("channels.placeholder.slackBotToken")} />
+                <span className="modal-hint">{t("channels.field.slackTokenHint")}</span>
+              </label>
+              <label className="modal-field wide">
+                {t("channels.field.slackAppToken")}
+                <input type="password" autoComplete="new-password" name="channel-slack-app-token" value={appToken} onChange={(e) => setAppToken(e.target.value)} placeholder={initial?.hasAppToken ? t("channels.placeholder.secretKeep") : t("channels.placeholder.slackAppToken")} />
+                <span className="modal-hint">{t("channels.field.slackAppTokenHint")}</span>
+              </label>
+            </>
+          ) : kind === "weixin" ? (
             qrId || initial ? (
               <label className="modal-field wide">
                 {t("channels.field.credentials")}
@@ -385,12 +403,12 @@ function ChannelModal({ agents, initial, onClose, onSaved }: {
           {dmMode === "allowlist" && (
             <label className="modal-field wide">
               {t("channels.field.dmAllow")}
-              <input value={dmAllow} onChange={(e) => setDmAllow(e.target.value)} placeholder={t("channels.placeholder.dmAllow")} />
-              <span className="modal-hint">{kind === "weixin" ? t("channels.dmAllowHint.weixin") : t("channels.dmAllowHint.other")}</span>
+              <input value={dmAllow} onChange={(e) => setDmAllow(e.target.value)} placeholder={kind === "slack" ? t("channels.placeholder.dmAllowSlack") : t("channels.placeholder.dmAllow")} />
+              <span className="modal-hint">{kind === "weixin" ? t("channels.dmAllowHint.weixin") : kind === "slack" ? t("channels.dmAllowHint.slack") : t("channels.dmAllowHint.other")}</span>
             </label>
           )}
           {kind !== "weixin" && groupMode === "allowlist" && (
-            <label className="modal-field wide">{t("channels.field.groupAllow")}<input value={groupAllow} onChange={(e) => setGroupAllow(e.target.value)} placeholder={t("channels.placeholder.groupAllow")} /></label>
+            <label className="modal-field wide">{t("channels.field.groupAllow")}<input value={groupAllow} onChange={(e) => setGroupAllow(e.target.value)} placeholder={kind === "slack" ? t("channels.placeholder.groupAllowSlack") : t("channels.placeholder.groupAllow")} /></label>
           )}
           {kind !== "weixin" && groupMode !== "disabled" && (
             <label className="modal-check"><input type="checkbox" checked={requireMention} onChange={(e) => setRequireMention(e.target.checked)} /> {t("channels.field.requireMention")}</label>

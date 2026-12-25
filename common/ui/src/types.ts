@@ -311,7 +311,7 @@ export interface ChannelRotationPolicy {
 export interface ChannelScopePolicy { mode: "open" | "allowlist" | "disabled"; allow: string[]; }
 
 /** 渠道类型。加一种要同时加一个适配器（见平台源码 engine/channel/）。 */
-export type ChannelKind = "qqbot" | "feishu" | "weixin";
+export type ChannelKind = "qqbot" | "feishu" | "weixin" | "slack";
 
 /**
  * 一个渠道账号（一个 QQ 机器人 / 飞书应用 / 微信号）及其运行状态。与 `engine/channel/types.ts` 保持一致。
@@ -319,7 +319,7 @@ export type ChannelKind = "qqbot" | "feishu" | "weixin";
  */
 export interface Channel {
   id: string; kind: ChannelKind; name: string; enabled: boolean;
-  appId: string; hasSecret: boolean;
+  appId: string; hasSecret: boolean; hasAppToken?: boolean;
   /** 渠道自己的网关/域名覆盖（飞书 feishu/lark、微信 ilink 网关）；缺省用适配器内置的。 */
   baseUrl?: string;
   agent: string;
@@ -340,7 +340,7 @@ export interface Channel {
 export interface ChannelInput {
   /** 只有新建时看；建完渠道类型不再变（换渠道 = 新建一个）。 */
   kind?: ChannelKind;
-  name?: string; appId?: string; appSecret?: string; agent?: string; enabled?: boolean;
+  name?: string; appId?: string; appSecret?: string; appToken?: string; agent?: string; enabled?: boolean;
   baseUrl?: string;
   dm?: ChannelScopePolicy; group?: ChannelScopePolicy;
   requireMentionInGroup?: boolean; rateLimitPerMinute?: number;

@@ -17,7 +17,7 @@ export class ChannelQrRegistry implements QrRegistry {
 
   async start(kind: ChannelKind = "qqbot"): Promise<QrSessionView> {
     const service = this.services[kind];
-    if (!service) throw new Error(`这个渠道不支持扫码，请手动填写 AppID 与密钥`);
+    if (!service) throw new Error(`这个渠道不支持扫码，请手动填写凭据`);
     const session = await service.start();
     this.owners.set(session.id, service);
     return session;

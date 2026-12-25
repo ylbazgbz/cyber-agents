@@ -56,6 +56,7 @@ function fingerprint(account: ChannelAccount): string {
     account.enabled ? "1" : "0",
     account.appId,
     account.appSecret,
+    account.appToken ?? "",
     account.agent,
     account.dm,
     account.group,
@@ -194,7 +195,7 @@ export function chunkText(text: string, size = 1500): string[] {
 }
 
 /** 渠道种类在会话名里的前缀，用来和 WebUI 里自己开的对话区分。 */
-const KIND_LABEL: Record<ChannelAccount["kind"], string> = { qqbot: "QQ", feishu: "飞书", weixin: "微信" };
+const KIND_LABEL: Record<ChannelAccount["kind"], string> = { qqbot: "QQ", feishu: "飞书", weixin: "微信", slack: "Slack" };
 
 /** 模型意图判定的超时：超时即"没判断出来"，按不换处理——绝不让一次慢调用把用户消息卡住。 */
 const JUDGE_TIMEOUT_MS = 4_000;
@@ -806,6 +807,10 @@ async function defaultAdapterFactory(account: ChannelAccount): Promise<ChannelAd
     case "weixin": {
       const { createWeixinAdapter } = await import("./weixin.js");
       return createWeixinAdapter;
+    }
+    case "slack": {
+      const { createSlackAdapter } = await import("./slack.js");
+      return createSlackAdapter;
     }
     default: {
       const { createQqBotAdapter } = await import("./qqbot.js");

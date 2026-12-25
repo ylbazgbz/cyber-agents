@@ -50,7 +50,7 @@ async function readJson(file: string): Promise<unknown | null> {
 export class FileChannelStore implements ChannelStore {
   private readonly file: string;
   private readonly protector: typeof NO_PROTECTION;
-  /** 最近一次读到、但没解开的封存值：id → 落盘原文。写回时原样保留。 */
+  /** 最近一次读到、但没解开的封存值：`id\0字段` → 落盘原文。写回时原样保留。 */
   private readonly unopened = new Map<string, string>();
 
   constructor(root: string, protector: typeof NO_PROTECTION = NO_PROTECTION) {
@@ -58,19 +58,19 @@ export class FileChannelStore implements ChannelStore {
     this.protector = protector;
   }
 
-  private openSecret(sealed: string, id: string): string {
+  private openSecret(sealed: string, id: string, field: "appSecret" | "appToken"): string {
     if (!sealed) return "";
     if (!this.protector.isSealed(sealed)) return sealed;
     const plain = this.protector.open(sealed);
     if (plain !== undefined) return plain;
-    this.unopened.set(id, sealed);
+    this.unopened.set(`${id}\u0000${field}`, sealed);
     return "";
   }
 
-  private sealSecret(plain: string, id: string): string {
+  private sealSecret(plain: string, id: string, field: "appSecret" | "appToken"): string {
     if (!plain) {
       // 空值有两种来历：真的没填，或者解不开。后者必须原样写回，否则凭据被永久抹掉。
-      const kept = this.unopened.get(id);
+      const kept = this.unopened.get(`${id}\u0000${field}`);
       if (kept !== undefined) return kept;
       return plain;
     }
@@ -86,20 +86,32 @@ export class FileChannelStore implements ChannelStore {
     for (const entry of list) {
       const raw = entry && typeof entry === "object" ? { ...(entry as Record<string, unknown>) } : entry;
       const sealed = typeof (raw as { appSecret?: unknown })?.appSecret === "string" ? (raw as { appSecret: string }).appSecret : "";
+      const sealedAppToken = typeof (raw as { appToken?: unknown })?.appToken === "string" ? (raw as { appToken: string }).appToken : "";
       const id = typeof (raw as { id?: unknown })?.id === "string" ? (raw as { id: string }).id : "";
       const account = validateAccount(raw);
       if (!account.ok) {
         console.warn(`[warn] 跳过非法渠道账号（${account.reason}）：${JSON.stringify(entry).slice(0, 120)}`);
         continue;
       }
-      account.account.appSecret = this.openSecret(sealed, id);
+      account.account.appSecret = this.openSecret(sealed, id, "appSecret");
+      if (sealedAppToken) {
+        const appToken = this.openSecret(sealedAppToken, id, "appToken");
+        if (appToken) account.account.appToken = appToken;
+        else delete account.account.appToken;
+      }
       out.push(account.account);
     }
     return out;
   }
 
   private async write(accounts: ChannelAccount[]): Promise<void> {
-    const rows = accounts.map((account) => ({ ...account, appSecret: this.sealSecret(account.appSecret, account.id) }));
+    const rows = accounts.map((account) => {
+      const row: ChannelAccount = { ...account, appSecret: this.sealSecret(account.appSecret, account.id, "appSecret") };
+      const appToken = this.sealSecret(account.appToken ?? "", account.id, "appToken");
+      if (appToken) row.appToken = appToken;
+      else delete row.appToken;
+      return row;
+    });
     await writeJsonAtomic(this.file, { accounts: rows });
   }
 

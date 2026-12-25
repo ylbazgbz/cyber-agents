@@ -9,7 +9,7 @@
  * 渠道种类。加一种：进这个联合类型 → 写一个适配器（照 `feishu.ts` 的样子）→ Manager 按 kind 分发。
  * 会话逻辑不用动——适配器只解决"消息从哪来、回哪去"，怎么跑始终是 SessionService 的事。
  */
-export type ChannelKind = "qqbot" | "feishu" | "weixin";
+export type ChannelKind = "qqbot" | "feishu" | "weixin" | "slack";
 
 /**
  * 一个作用域（私聊 / 群聊）的准入策略。
@@ -76,6 +76,11 @@ export interface ChannelAccount {
   appId: string;
   /** 落盘时会经过平台凭据保护器封存（Windows=DPAPI；POSIX 现状无保护器，与模型连接一致）。 */
   appSecret: string;
+  /**
+   * 第二个密钥。目前只有 Slack 用：Socket Mode 需要 App-Level Token（`xapp-…`，`connections:write`），
+   * 与 Bot Token（存在 `appSecret`）分开。和 `appSecret` 同一条保护路径：落盘封存，API 只报 `hasAppToken`。
+   */
+  appToken?: string;
   /** 收到消息后交给哪个 Agent 处理。 */
   agent: string;
   dm: ChannelScopePolicy;

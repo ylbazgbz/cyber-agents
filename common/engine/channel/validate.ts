@@ -5,7 +5,7 @@ export type ChannelValidation = { ok: true; account: ChannelAccount } | { ok: fa
 const SCOPE_MODES = new Set(["open", "allowlist", "disabled"]);
 
 /** 支持的渠道种类。写死在这里：未知 kind 必须在写入时就被拒，而不是等到启动适配器才报错。 */
-const KINDS = new Set<ChannelKind>(["qqbot", "feishu", "weixin"]);
+const KINDS = new Set<ChannelKind>(["qqbot", "feishu", "weixin", "slack"]);
 
 /** id 只允许 ASCII 安全字符：它会出现在文件名与 URL 里（会话映射按账号分片）。 */
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -80,9 +80,11 @@ export function validateAccount(raw: unknown): ChannelValidation {
   if (!agent) return { ok: false, reason: "agent 必填：需要指定收到消息后由哪个 Agent 处理" };
 
   const appId = typeof value.appId === "string" ? value.appId.trim() : "";
-  if (!appId) return { ok: false, reason: "appId 必填" };
+  // Slack 不靠 App ID（它用两个 token 认凭据）；其余渠道 App ID 仍是必填的账号标识。
+  if (!appId && kind !== "slack") return { ok: false, reason: "appId 必填" };
 
   const appSecret = typeof value.appSecret === "string" ? value.appSecret : "";
+  const appToken = typeof value.appToken === "string" ? value.appToken : "";
 
   const dm = normalizeScope(value.dm, { mode: "allowlist", allow: [] }, "dm");
   if (typeof dm === "string") return { ok: false, reason: dm };
@@ -104,6 +106,7 @@ export function validateAccount(raw: unknown): ChannelValidation {
       enabled: value.enabled !== false,
       appId,
       appSecret,
+      ...(appToken ? { appToken } : {}),
       agent,
       dm,
       group,
